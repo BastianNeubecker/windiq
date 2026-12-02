@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+.planning/
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+node_modules/
+.next/
+.DS_Store
