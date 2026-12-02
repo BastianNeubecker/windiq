@@ -4,14 +4,26 @@ from __future__ import annotations
 
 import os
 import random
+import uuid
 from collections.abc import Callable, Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
 import respx
+from alembic import command
+from alembic.config import Config
 from pydantic import SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy import Engine, create_engine, make_url, text
+from sqlalchemy.orm import Session, sessionmaker
 
+from windiq.config import REPO_ROOT
+from windiq.db.models import Base
+from windiq.db.session import make_engine, make_session_factory
 from windiq.sources.windiq_api import RetryPolicy, ThrottlePolicy, WindIQApiClient
+
+BACKEND_DIR = Path(__file__).resolve().parents[2]
 
 BASE_URL = "https://api.test"
 CLIENT_ID = "wiq_test_client"
@@ -86,3 +98,57 @@ def make_client(clock: FakeClock) -> Iterator[Callable[..., WindIQApiClient]]:
     yield factory
     for client in created:
         client.close()
+
+
+# --- PostgreSQL ---------------------------------------------------------------
+
+
+class _DbSettings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=REPO_ROOT / ".env", extra="ignore")
+
+    database_url: str | None = None
+
+
+@pytest.fixture(scope="session")
+def database_url() -> Iterator[str]:
+    """A fresh, migrated database per test session; dropped afterwards."""
+    base = os.environ.get("DATABASE_URL") or _DbSettings().database_url
+    if not base:
+        pytest.skip("DATABASE_URL not set")
+    admin_url = make_url(base)
+    name = f"windiq_test_{uuid.uuid4().hex[:10]}"
+    admin = create_engine(admin_url, isolation_level="AUTOCOMMIT")
+    try:
+        with admin.connect() as conn:
+            conn.execute(text(f'CREATE DATABASE "{name}"'))
+    except Exception as exc:  # pragma: no cover - depends on the environment
+        admin.dispose()
+        pytest.skip(f"PostgreSQL not reachable: {type(exc).__name__}")
+    url = admin_url.set(database=name).render_as_string(hide_password=False)
+    config = Config(str(BACKEND_DIR / "alembic.ini"))
+    config.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+    config.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
+    config.attributes["configure_logging"] = False
+    command.upgrade(config, "head")
+    try:
+        yield url
+    finally:
+        with admin.connect() as conn:
+            conn.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+        admin.dispose()
+
+
+@pytest.fixture(scope="session")
+def engine(database_url: str) -> Iterator[Engine]:
+    eng = make_engine(database_url)
+    yield eng
+    eng.dispose()
+
+
+@pytest.fixture
+def factory(engine: Engine) -> sessionmaker[Session]:
+    """Session factory over an emptied database."""
+    tables = ", ".join(f'"{t.name}"' for t in Base.metadata.sorted_tables)
+    with engine.begin() as conn:
+        conn.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
+    return make_session_factory(engine)

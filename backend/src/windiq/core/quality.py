@@ -95,7 +95,7 @@ def hour_start(moment: datetime) -> datetime:
     return moment.replace(minute=0, second=0, microsecond=0)
 
 
-def _precedence(row: RawMeasurement) -> tuple[int, datetime, str, str, str, str, int]:
+def precedence_key(row: RawMeasurement) -> tuple[int, datetime, str, str, str, str, int]:
     """Sort key: highest version, then newest updated_at; the rest only makes ties
     deterministic so the winner does not depend on input order."""
     updated = parse_utc(row.updated_at) if isinstance(row.updated_at, str) else None
@@ -126,7 +126,7 @@ def clean(measurements: Iterable[RawMeasurement]) -> CleaningResult:
             rejected += 1
             continue
         hour = hour_start(moment)
-        key = _precedence(row)
+        key = precedence_key(row)
         current = winners.get(hour)
         if current is not None:
             duplicates += 1
