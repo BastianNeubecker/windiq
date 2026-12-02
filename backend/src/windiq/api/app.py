@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 
 import structlog
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import Engine
 from sqlalchemy.exc import DBAPIError
@@ -18,7 +19,13 @@ from windiq.db.session import make_engine, make_session_factory
 from windiq.logging import configure_logging
 from windiq.observability import init_sentry
 
-__all__ = ["create_app"]
+__all__ = ["CACHE_CONTROL", "GZIP_MIN_BYTES", "create_app"]
+
+CACHE_CONTROL = "public, max-age=60"
+"""Successful read responses may be cached briefly; data changes at most every sync."""
+
+GZIP_MIN_BYTES = 1024
+_UNCACHED_PATHS = frozenset({"/api/v1/status"})
 
 _log = structlog.get_logger(__name__)
 
@@ -61,6 +68,25 @@ def create_app(
     app.state.engine = engine or make_engine(settings.database_url.get_secret_value())
     app.state.session_factory = make_session_factory(app.state.engine)
     app.state.clock = clock
+
+    app.add_middleware(GZipMiddleware, minimum_size=GZIP_MIN_BYTES)
+
+    @app.middleware("http")
+    async def _cache_headers(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        response = await call_next(request)
+        path = request.url.path
+        if (
+            request.method == "GET"
+            and response.status_code == 200
+            and path.startswith("/api/v1/")
+            and path not in _UNCACHED_PATHS
+        ):
+            response.headers.setdefault("Cache-Control", CACHE_CONTROL)
+        else:
+            response.headers.setdefault("Cache-Control", "no-store")
+        return response
 
     if settings.cors_origins:
         app.add_middleware(

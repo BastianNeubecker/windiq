@@ -33,8 +33,9 @@ from windiq.core import (
     clean,
 )
 from windiq.core.aep import window_bounds
+from windiq.core.models import QualityFlag
 from windiq.db.models import Calculation, MasterDataSnapshot, Measurement, MeasurementRevision
-from windiq.ingest.service import core_measurement
+from windiq.ingest.service import core_measurement, current_master_snapshot
 from windiq.sources.base import RawMast, RawSite, RawTurbine
 
 __all__ = [
@@ -55,6 +56,9 @@ CALC_VERSION = 1
 """Bump when the calculation logic changes so that a new snapshot is forced."""
 
 MASTER_ENTITIES = ("mast", "turbine", "site")
+
+_FUTURE = QualityFlag.FUTURE_TIMESTAMP.value
+_MAX_FUTURE_ROWS = 1000
 
 
 class MissingMasterDataError(RuntimeError):
@@ -93,15 +97,14 @@ class CalcOutcome:
 
 
 def latest_master_snapshots(session: Session) -> MasterSnapshots:
-    """Return the newest snapshot of each entity; raise if one is missing."""
+    """Return the snapshot of each entity the source serves now; raise if one is missing.
+
+    "Now" means most recently seen, not highest version: after an upstream rollback
+    the calculation follows the rolled-back version.
+    """
     found: dict[str, MasterDataSnapshot] = {}
     for entity in MASTER_ENTITIES:
-        snap = session.scalars(
-            select(MasterDataSnapshot)
-            .where(MasterDataSnapshot.entity == entity)
-            .order_by(MasterDataSnapshot.id.desc())
-            .limit(1)
-        ).first()
+        snap = current_master_snapshot(session, entity)
         if snap is None:
             raise MissingMasterDataError(f"no master data snapshot for {entity}")
         found[entity] = snap
@@ -231,12 +234,19 @@ def run_calculation(
     *,
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> CalcOutcome:
-    """Compute from the current DB state; store a snapshot if the inputs changed."""
+    """Compute from the current DB state; store a snapshot if the inputs changed.
+
+    Rows flagged ``future_timestamp`` at ingest never anchor the window; they are
+    passed to the core (which drops and counts them) so they show up as a warning.
+    """
+    now = clock()
     with factory() as session, session.begin():
         master = latest_master_snapshots(session)
         mast_id = master.mast.external_id
         latest = session.scalar(
-            select(func.max(Measurement.ts_utc)).where(Measurement.mast_id == mast_id)
+            select(func.max(Measurement.ts_utc)).where(
+                Measurement.mast_id == mast_id, Measurement.quality_flag != _FUTURE
+            )
         )
         if latest is None:
             _log.info("calculation_skipped", reason="no measurements")
@@ -253,6 +263,16 @@ def run_calculation(
                 .order_by(Measurement.ts_utc)
             )
         )
+        rows += session.scalars(
+            select(Measurement)
+            .where(
+                Measurement.mast_id == mast_id,
+                Measurement.quality_flag == _FUTURE,
+                Measurement.ts_utc >= end,
+            )
+            .order_by(Measurement.ts_utc)
+            .limit(_MAX_FUTURE_ROWS)
+        ).all()
         input_hash = _input_hash(rows, master, gap_policy)
         previous = session.scalars(
             select(Calculation).order_by(Calculation.id.desc()).limit(1)
@@ -263,15 +283,18 @@ def run_calculation(
 
         mast, turbine, site = domain_inputs(master)
         cleaning = clean(
-            core_measurement(
-                raw_timestamp=m.raw_timestamp,
-                raw_wind_speed=m.raw_wind_speed,
-                raw_unit=m.raw_unit,
-                wind_direction_deg=m.wind_direction_deg,
-                version=m.version,
-                raw_updated_at=m.raw_updated_at,
-            )
-            for m in rows
+            (
+                core_measurement(
+                    raw_timestamp=m.raw_timestamp,
+                    raw_wind_speed=m.raw_wind_speed,
+                    raw_unit=m.raw_unit,
+                    wind_direction_deg=m.wind_direction_deg,
+                    version=m.version,
+                    raw_updated_at=m.raw_updated_at,
+                )
+                for m in rows
+            ),
+            now=now,
         )
         cleaning = dataclasses.replace(
             cleaning, duplicates_resolved=_duplicate_hours(session, mast_id, start, end)
@@ -283,7 +306,7 @@ def run_calculation(
             select(func.max(Measurement.last_changed_run_id)).where(Measurement.mast_id == mast_id)
         )
         calc = Calculation(
-            computed_at=clock(),
+            computed_at=now,
             cause=", ".join(causes),
             cause_details={"causes": causes, **details},
             input_hash=input_hash,

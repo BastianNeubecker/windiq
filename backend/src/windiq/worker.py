@@ -3,7 +3,12 @@
 Every ``SYNC_INTERVAL_SECONDS`` it runs one cycle (ingest, then calculation). A failed
 cycle is logged, reported to the heartbeat ``/fail`` URL and retried after an
 exponentially growing pause capped at the interval; the loop itself never dies on a
-failed cycle. SIGTERM/SIGINT finish the current cycle and exit.
+failed cycle. SIGTERM/SIGINT stop the loop: HTTP retry/throttle sleeps are interrupted
+(the run is recorded as failed, nothing is half-written) and the process exits.
+
+Cycles are serialised across processes with a PostgreSQL advisory lock; a second
+worker skips its cycle while another one holds it. The first cycle of a process is a
+full reconciliation sync, later ones are incremental with a periodic reconciliation.
 """
 
 from __future__ import annotations
@@ -15,6 +20,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import timedelta
 from types import FrameType
 
 import httpx
@@ -27,7 +33,7 @@ from windiq.config import Settings, get_settings
 from windiq.core import GapPolicy
 from windiq.db.models import IngestRun
 from windiq.db.session import make_engine, make_session_factory
-from windiq.ingest import fail_orphaned_runs, run_ingest
+from windiq.ingest import FULL_RESYNC_INTERVAL, fail_orphaned_runs, run_ingest, worker_lock
 from windiq.logging import configure_logging
 from windiq.observability import init_sentry
 from windiq.sources import MeasurementSource, WindIQApiClient
@@ -37,7 +43,9 @@ __all__ = [
     "HEARTBEAT_TIMEOUT_SECONDS",
     "CycleReport",
     "Heartbeat",
+    "ShutdownRequestedError",
     "Worker",
+    "interruptible_sleep",
     "main",
     "make_cycle",
 ]
@@ -50,14 +58,32 @@ FAILURE_BACKOFF_BASE_SECONDS = 15.0
 HEARTBEAT_TIMEOUT_SECONDS = 10.0
 
 
+class ShutdownRequestedError(RuntimeError):
+    """Raised from an interrupted sleep once the worker was asked to stop."""
+
+
+def interruptible_sleep(stop: threading.Event) -> Callable[[float], None]:
+    """A ``sleep`` that returns early and raises once ``stop`` is set."""
+
+    def sleep(seconds: float) -> None:
+        if stop.wait(seconds):
+            raise ShutdownRequestedError("worker is shutting down")
+
+    return sleep
+
+
 @dataclass(frozen=True, slots=True)
 class CycleReport:
-    """Outcome of one successful cycle, for logging."""
+    """Outcome of one successful (or skipped) cycle, for logging."""
 
-    run_id: int
+    run_id: int | None
     ingest_status: str
     calculation_status: str
     calculation_id: int | None
+
+
+SKIPPED = CycleReport(None, "skipped", "skipped", None)
+"""Another worker held the lock, so this cycle did nothing."""
 
 
 class Heartbeat:
@@ -97,12 +123,13 @@ class Worker:
         interval_seconds: float,
         heartbeat: Heartbeat | None = None,
         backoff_base_seconds: float = FAILURE_BACKOFF_BASE_SECONDS,
+        stop_event: threading.Event | None = None,
     ) -> None:
         self._cycle = cycle
         self._interval = interval_seconds
         self._heartbeat = heartbeat
         self._backoff_base = backoff_base_seconds
-        self._stop = threading.Event()
+        self._stop = stop_event or threading.Event()
         self.consecutive_failures = 0
         self.cycles = 0
 
@@ -130,6 +157,9 @@ class Worker:
         try:
             report = self._cycle()
         except Exception as exc:
+            if self._stop.is_set():
+                _log.info("cycle_interrupted", error=f"{type(exc).__name__}: {exc}")
+                return False
             self.consecutive_failures += 1
             _log.error(
                 "cycle_failed",
@@ -169,21 +199,43 @@ class Worker:
 
 
 def make_cycle(
-    factory: sessionmaker[Session], source: MeasurementSource, gap_policy: GapPolicy
+    factory: sessionmaker[Session],
+    source: MeasurementSource,
+    gap_policy: GapPolicy,
+    *,
+    full_resync_interval: timedelta = FULL_RESYNC_INTERVAL,
 ) -> Callable[[], CycleReport]:
-    """Ingest then calculate; the calculation outcome is recorded on the run."""
+    """Ingest then calculate under the worker lock; the calculation outcome is recorded.
+
+    The first successful cycle is a full reconciliation sync.
+    """
+    reconciled = False
 
     def cycle() -> CycleReport:
-        outcome = run_ingest(factory, source)
-        try:
-            calc = run_calculation(factory, gap_policy)
-        except Exception as exc:
-            _record_calculation(
-                factory, outcome.run_id, "failed", None, f"{type(exc).__name__}: {exc}"
+        nonlocal reconciled
+        with worker_lock(factory) as acquired:
+            if not acquired:
+                _log.info("cycle_skipped", reason="another worker holds the lock")
+                return SKIPPED
+            orphaned = fail_orphaned_runs(factory, lock_held=True)
+            if orphaned:
+                _log.warning("orphaned_runs_failed", count=orphaned)
+            outcome = run_ingest(
+                factory,
+                source,
+                full_resync_interval=full_resync_interval,
+                force_full=not reconciled,
             )
-            raise
-        _record_calculation(factory, outcome.run_id, calc.status, calc.calculation_id, None)
-        return CycleReport(outcome.run_id, outcome.status, calc.status, calc.calculation_id)
+            reconciled = True
+            try:
+                calc = run_calculation(factory, gap_policy)
+            except Exception as exc:
+                _record_calculation(
+                    factory, outcome.run_id, "failed", None, f"{type(exc).__name__}: {exc}"
+                )
+                raise
+            _record_calculation(factory, outcome.run_id, calc.status, calc.calculation_id, None)
+            return CycleReport(outcome.run_id, outcome.status, calc.status, calc.calculation_id)
 
     return cycle
 
@@ -220,17 +272,21 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
     init_sentry(settings, "worker")
     engine = make_engine(settings.database_url.get_secret_value(), pool_size=2)
     factory = make_session_factory(engine)
-    orphaned = fail_orphaned_runs(factory)
-    if orphaned:
-        _log.warning("orphaned_runs_failed", count=orphaned)
 
     heartbeat_url = settings.heartbeat_url.get_secret_value() if settings.heartbeat_url else None
     heartbeat = Heartbeat(heartbeat_url)
-    with WindIQApiClient.from_settings(settings) as source:
+    stop = threading.Event()
+    with WindIQApiClient.from_settings(settings, sleep=interruptible_sleep(stop)) as source:
         worker = Worker(
-            make_cycle(factory, source, GapPolicy(settings.gap_policy)),
+            make_cycle(
+                factory,
+                source,
+                GapPolicy(settings.gap_policy),
+                full_resync_interval=timedelta(hours=settings.full_resync_interval_hours),
+            ),
             interval_seconds=settings.sync_interval_seconds,
             heartbeat=heartbeat,
+            stop_event=stop,
         )
 
         def _on_signal(signum: int, _frame: FrameType | None) -> None:

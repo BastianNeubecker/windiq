@@ -114,3 +114,25 @@ def test_exception_messages_do_not_contain_secrets(
         make_client().fetch_mast()
     assert TOKEN_1 not in str(exc_info.value)
     assert CLIENT_SECRET not in str(exc_info.value)
+
+
+def test_configured_secrets_survive_many_token_rotations(log_stream: io.StringIO) -> None:
+    client_secret = "static-client-secret-value"
+    db_url = "postgresql+psycopg://windiq:db-password-123@db:5432/windiq"
+    heartbeat = "https://hc.example/ping/0f1e2d3c-heartbeat"
+    configure_logging("DEBUG", stream=log_stream, secrets=[client_secret, db_url, heartbeat])
+    for i in range(200):  # ~8 days of hourly access tokens
+        register_secret(f"access-token-{i:05d}-abcdef", rotating=True)
+
+    structlog.get_logger("test").info(
+        "leaky",
+        note=f"{client_secret} | {db_url} | {heartbeat}",
+        newest="access-token-00199-abcdef",
+        oldest="access-token-00000-abcdef",
+    )
+    event = json.loads(log_stream.getvalue().splitlines()[-1])
+
+    assert event["note"] == f"{REDACTED} | {REDACTED} | {REDACTED}"
+    assert event["newest"] == REDACTED
+    # Rotated-out tokens have long expired; only a bounded number are remembered.
+    assert event["oldest"] == "access-token-00000-abcdef"

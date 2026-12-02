@@ -27,7 +27,7 @@ from windiq.core.models import (
     YieldResult,
 )
 from windiq.core.power_curve import power_kw
-from windiq.core.quality import clean
+from windiq.core.quality import MAX_FUTURE_SKEW, clean
 from windiq.core.shear import shear_factor
 from windiq.core.uncertainty import Z_P75, Z_P90, Z_P99, exceedance
 
@@ -36,6 +36,9 @@ KWH_PER_MWH = 1000.0
 BIN_WIDTH_MS = 1.0
 SECTOR_COUNT = 12
 SECTOR_WIDTH_DEG = 360.0 / SECTOR_COUNT
+
+MIN_COVERAGE_FOR_EXTRAPOLATION = 0.9
+"""Below this share of valid hours the extrapolated yield is flagged as unreliable."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -203,6 +206,21 @@ def aggregate(
     gross_measured = math.fsum(v.energy_mwh for v in valid)
     gross_extrapolated = extrapolate_gross(gross_measured, valid_hours)
     counts = Counter(h.flag for h in hours)
+    # Future rows lie outside the window; they are reported here so they stay visible.
+    counts[QualityFlag.FUTURE_TIMESTAMP] += cleaning.future_rows
+    coverage = valid_hours / HOURS_PER_YEAR
+    coverage_sufficient = coverage >= MIN_COVERAGE_FOR_EXTRAPOLATION
+    warnings: list[str] = []
+    if not coverage_sufficient:
+        warnings.append(
+            f"coverage {coverage:.1%} is below {MIN_COVERAGE_FOR_EXTRAPOLATION:.0%}: "
+            "the extrapolated yield is not representative of a full year"
+        )
+    if cleaning.future_rows:
+        warnings.append(
+            f"{cleaning.future_rows} row(s) with a timestamp more than "
+            f"{MAX_FUTURE_SKEW.total_seconds() / 3600:g} h in the future were ignored"
+        )
 
     return YieldResult(
         window_start=start,
@@ -210,7 +228,7 @@ def aggregate(
         hours_in_window=HOURS_PER_YEAR,
         hours_present=len(hours),
         valid_hours=valid_hours,
-        coverage=valid_hours / HOURS_PER_YEAR,
+        coverage=coverage,
         gap_policy=gap_policy,
         gross_measured_mwh=gross_measured,
         gross_extrapolated_mwh=gross_extrapolated,
@@ -229,6 +247,9 @@ def aggregate(
         bins=_bins(valid),
         wind_rose=_wind_rose(valid),
         hours=hours,
+        future_rows=cleaning.future_rows,
+        coverage_sufficient=coverage_sufficient,
+        warnings=tuple(warnings),
     )
 
 
@@ -238,9 +259,12 @@ def compute_yield(
     turbine: Turbine,
     site: SiteParams,
     gap_policy: GapPolicy = GapPolicy.EXTRAPOLATE,
+    *,
+    now: datetime | None = None,
 ) -> YieldResult:
     """Public entry point: raw rows and master data in, complete yield result out.
 
+    ``now`` enables the future-timestamp guard (see ``core.quality.MAX_FUTURE_SKEW``).
     Raises NoDataError if no row has a usable timestamp.
     """
-    return aggregate(clean(measurements), mast, turbine, site, gap_policy)
+    return aggregate(clean(measurements, now=now), mast, turbine, site, gap_policy)

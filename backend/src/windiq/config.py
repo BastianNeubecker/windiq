@@ -42,6 +42,7 @@ class Settings(BaseSettings):
 
     # Worker / domain
     sync_interval_seconds: int = Field(default=300, ge=10)
+    full_resync_interval_hours: float = Field(default=24.0, gt=0)
     gap_policy: GapPolicy = "extrapolate"
 
     # Operations

@@ -379,7 +379,7 @@ class WindIQApiClient:
             # Deliberately no payload details: the body may contain a token.
             msg = "token endpoint returned an unexpected payload"
             raise SourceProtocolError(msg) from None
-        register_secret(token.access_token)
+        register_secret(token.access_token, rotating=True)
         self.stats.auth_refreshes += 1
         margin = min(TOKEN_REFRESH_MARGIN_SECONDS, token.expires_in / 2)
         _log.info("auth_token_acquired", expires_in_s=token.expires_in)

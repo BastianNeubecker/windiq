@@ -23,6 +23,7 @@ def env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
         "CORS_ORIGINS",
         "LOG_LEVEL",
         "HEARTBEAT_URL",
+        "FULL_RESYNC_INTERVAL_HOURS",
     ):
         monkeypatch.delenv(key, raising=False)
     for key, value in REQUIRED.items():
@@ -63,3 +64,12 @@ def test_client_from_settings(env: pytest.MonkeyPatch) -> None:
     settings = Settings(_env_file=None)
     with WindIQApiClient.from_settings(settings) as client:
         assert client.stats.requests == 0
+
+
+def test_full_resync_interval(env: pytest.MonkeyPatch) -> None:
+    assert Settings(_env_file=None).full_resync_interval_hours == 24
+    env.setenv("FULL_RESYNC_INTERVAL_HOURS", "6")
+    assert Settings(_env_file=None).full_resync_interval_hours == 6
+    env.setenv("FULL_RESYNC_INTERVAL_HOURS", "0")
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)

@@ -34,6 +34,8 @@ class QualityFlag(StrEnum):
     IMPLAUSIBLE = "implausible"
     UNKNOWN_UNIT = "unknown_unit"
     UNPARSEABLE = "unparseable"
+    FUTURE_TIMESTAMP = "future_timestamp"
+    """Timestamp lies further in the future than the allowed clock skew; never valid."""
 
     @property
     def is_valid(self) -> bool:
@@ -194,6 +196,8 @@ class CleaningResult:
     hours: tuple[CleanHour, ...]
     duplicates_resolved: int
     rejected_rows: int
+    future_rows: int = 0
+    """Rows dropped because their timestamp lies too far in the future."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -283,6 +287,10 @@ class YieldResult:
     bins: tuple[WindSpeedBin, ...]
     wind_rose: tuple[DirectionSector, ...]
     hours: tuple[CleanHour, ...] = field(repr=False)
+    future_rows: int = 0
+    coverage_sufficient: bool = True
+    """False when coverage is below the minimum for a trustworthy extrapolation."""
+    warnings: tuple[str, ...] = ()
 
     @property
     def headline(self) -> EnergyFigures:

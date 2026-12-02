@@ -19,7 +19,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:-windiq}
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"  # local tools only; services use the compose network
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -49,6 +49,7 @@ services:
   worker:
     <<: *backend
     command: ["python", "-m", "windiq.worker"]
+    stop_grace_period: 30s  # SIGTERM interrupts retry sleeps; the cycle then exits cleanly
     healthcheck:
       disable: true
     depends_on:

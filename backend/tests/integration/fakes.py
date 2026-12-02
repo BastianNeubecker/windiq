@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import copy
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -100,7 +100,12 @@ def rows(hours: int, start_hour: int = 0) -> list[dict[str, Any]]:
 
 @dataclass
 class FakeSource:
-    """Serves mutable payloads; can fail after a number of pages."""
+    """Serves mutable payloads; can fail after a number of pages.
+
+    Pages are cut with an offset cursor that is re-applied to the *current* data for
+    every page, like the real API. ``after_page(number, source)`` runs between pages
+    and may mutate ``measurements`` to make rows shift between pages.
+    """
 
     measurements: list[dict[str, Any]] = field(default_factory=list)
     mast: dict[str, Any] = field(default_factory=mast_payload)
@@ -111,6 +116,7 @@ class FakeSource:
     rejected_per_page: int = 0
     calls: list[dict[str, datetime | None]] = field(default_factory=list)
     stats: RequestStats = field(default_factory=RequestStats)
+    after_page: Callable[[int, FakeSource], None] | None = None
 
     def fetch_mast(self) -> RawMast:
         self.stats.requests += 1
@@ -127,10 +133,7 @@ class FakeSource:
     def fetch_master_data(self) -> MasterData:
         return MasterData(self.fetch_mast(), self.fetch_turbine(), self.fetch_site())
 
-    def iter_measurement_pages(
-        self, *, since: datetime | None = None, updated_since: datetime | None = None
-    ) -> Iterator[MeasurementPage]:
-        self.calls.append({"since": since, "updated_since": updated_since})
+    def _visible(self, updated_since: datetime | None) -> list[RawMeasurement]:
         parsed = [RawMeasurement.model_validate(copy.deepcopy(r)) for r in self.measurements]
         if updated_since is not None:
             parsed = [
@@ -139,21 +142,35 @@ class FakeSource:
                 if r.updated_at_parsed is not None and r.updated_at_parsed >= updated_since
             ]
             parsed.sort(key=lambda r: r.updated_at_parsed or START)
-        for number, offset in enumerate(range(0, max(len(parsed), 1), self.page_size), start=1):
+        return parsed
+
+    def iter_measurement_pages(
+        self, *, since: datetime | None = None, updated_since: datetime | None = None
+    ) -> Iterator[MeasurementPage]:
+        self.calls.append({"since": since, "updated_since": updated_since})
+        offset = 0
+        number = 0
+        while True:
+            number += 1
             if self.fail_after_pages is not None and number > self.fail_after_pages:
                 self.stats.errors_by_kind["503"] += 1
                 raise SourceUnavailableError("GET /v1/measurements failed", attempts=6)
+            parsed = self._visible(updated_since)
             chunk = parsed[offset : offset + self.page_size]
+            more = offset + self.page_size < len(parsed)
             rejected = [
                 RejectedRow(i, "timestamp: invalid", {"timestamp": "garbage"})
                 for i in range(self.rejected_per_page)
             ]
             self.stats.requests += 1
             yield MeasurementPage(
-                data=chunk,
-                next_cursor=None if offset + self.page_size >= len(parsed) else str(number),
-                rejected=rejected,
+                data=chunk, next_cursor=str(number) if more else None, rejected=rejected
             )
+            if not more:
+                return
+            offset += self.page_size
+            if self.after_page is not None:
+                self.after_page(number, self)
 
     def reset_stats(self) -> RequestStats:
         previous, self.stats = self.stats, RequestStats()

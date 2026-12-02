@@ -3,17 +3,27 @@
 from __future__ import annotations
 
 import threading
+import time
 from collections.abc import Callable
+from datetime import UTC, datetime
 
 import httpx
 import pytest
-from sqlalchemy import select
+from sqlalchemy import Engine, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from tests.integration.fakes import FakeSource, rows
 from windiq.core import GapPolicy
 from windiq.db.models import IngestRun
-from windiq.worker import CycleReport, Heartbeat, Worker, make_cycle
+from windiq.ingest import WORKER_LOCK_KEY
+from windiq.worker import (
+    CycleReport,
+    Heartbeat,
+    ShutdownRequestedError,
+    Worker,
+    interruptible_sleep,
+    make_cycle,
+)
 
 HEARTBEAT = "https://hc.example/ping/abc-123"
 OK = CycleReport(run_id=1, ingest_status="ok", calculation_status="unchanged", calculation_id=1)
@@ -126,3 +136,76 @@ def test_cycle_records_failed_calculation(factory: sessionmaker[Session]) -> Non
     assert run.calculation_status == "failed"
     assert run.calculation_error is not None
     assert "InvalidInputError" in run.calculation_error
+
+
+def test_interruptible_sleep_raises_once_stopping() -> None:
+    stop = threading.Event()
+    sleep = interruptible_sleep(stop)
+    sleep(0.001)  # not stopping: a normal short sleep
+    threading.Timer(0.05, stop.set).start()
+    started = time.monotonic()
+    with pytest.raises(ShutdownRequestedError):
+        sleep(60)
+    assert time.monotonic() - started < 5
+
+
+def test_interrupted_cycle_is_not_a_failure() -> None:
+    stop = threading.Event()
+    pings = Pings()
+
+    def cycle() -> CycleReport:
+        stop.set()
+        raise ShutdownRequestedError("worker is shutting down")
+
+    worker = Worker(cycle, interval_seconds=60, heartbeat=pings.heartbeat(), stop_event=stop)
+    worker.run()
+    assert worker.cycles == 1
+    assert worker.consecutive_failures == 0
+    assert pings.urls == []
+
+
+@pytest.mark.db
+def test_first_cycle_reconciles_then_incremental(factory: sessionmaker[Session]) -> None:
+    source = FakeSource(measurements=rows(24))
+    cycle = make_cycle(factory, source, GapPolicy.EXTRAPOLATE)
+    cycle()
+    cycle()
+    restarted = make_cycle(factory, source, GapPolicy.EXTRAPOLATE)  # new process
+    restarted()
+    with factory() as s:
+        recorded = s.scalars(select(IngestRun).order_by(IngestRun.id)).all()
+    assert [(r.sync_mode, r.trigger) for r in recorded] == [
+        ("full", "initial"),
+        ("incremental", "worker"),
+        ("full", "reconcile"),
+    ]
+
+
+@pytest.mark.db
+def test_cycle_is_skipped_while_another_worker_holds_the_lock(
+    factory: sessionmaker[Session], engine: Engine
+) -> None:
+    source = FakeSource(measurements=rows(24))
+    cycle = make_cycle(factory, source, GapPolicy.EXTRAPOLATE)
+    with engine.connect() as other_worker:
+        other_worker.execute(text("SELECT pg_advisory_lock(:k)"), {"k": WORKER_LOCK_KEY})
+        report = cycle()
+        other_worker.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": WORKER_LOCK_KEY})
+
+    assert report.ingest_status == "skipped"
+    assert report.run_id is None
+    assert source.calls == []
+    with factory() as s:
+        assert s.scalars(select(IngestRun)).all() == []
+
+    assert cycle().ingest_status == "ok"
+
+
+@pytest.mark.db
+def test_cycle_fails_orphaned_runs_under_the_lock(factory: sessionmaker[Session]) -> None:
+    with factory() as s, s.begin():
+        s.add(IngestRun(started_at=datetime.now(UTC), status="running", trigger="worker"))
+    make_cycle(factory, FakeSource(measurements=rows(24)), GapPolicy.EXTRAPOLATE)()
+    with factory() as s:
+        statuses = [r.status for r in s.scalars(select(IngestRun).order_by(IngestRun.id))]
+    assert statuses == ["failed", "ok"]

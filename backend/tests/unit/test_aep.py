@@ -153,7 +153,9 @@ def test_flag_counts_cover_all_flags(turbine: Turbine) -> None:
     rows = hourly(T0, [5.0, "5,0", None, -999, -0.1, 50.0, "x"])
     rows.append(raw(timestamp=(T0 + timedelta(hours=7)).isoformat(), wind_speed=36.0, unit="km/h"))
     rows.append(raw(timestamp=(T0 + timedelta(hours=8)).isoformat(), wind_speed=5.0, unit="kn"))
-    result = compute_yield(rows, MAST, turbine, NO_LOSS_SITE)
+    rows.append(raw(timestamp=(T0 + timedelta(hours=20)).isoformat(), wind_speed=5.0))
+    now = T0 + timedelta(hours=9)
+    result = compute_yield(rows, MAST, turbine, NO_LOSS_SITE, now=now)
     assert set(result.flag_counts) == set(QualityFlag)
     assert all(count == 1 for count in result.flag_counts.values())
     assert result.valid_hours == 3
@@ -227,3 +229,36 @@ def test_monthly_values_are_contiguous_and_utc(turbine: Turbine) -> None:
 def test_window_hours_exposed_for_downstream(turbine: Turbine) -> None:
     result = compute_yield(hourly(T0, [5.0, None]), MAST, turbine, NO_LOSS_SITE)
     assert [h.flag for h in result.hours] == [QualityFlag.OK, QualityFlag.MISSING]
+
+
+def test_stray_future_timestamp_does_not_move_the_window(turbine: Turbine) -> None:
+    rows = hourly(T0, [5.0, 6.0, 7.0])
+    rows.append(raw(timestamp=(T0 + timedelta(days=30)).isoformat(), wind_speed=8.0))
+    now = T0 + timedelta(hours=3)
+
+    result = compute_yield(rows, MAST, turbine, NO_LOSS_SITE, now=now)
+
+    assert result.window_end == T0 + timedelta(hours=3)
+    assert result.valid_hours == 3
+    assert result.future_rows == 1
+    assert result.flag_counts[QualityFlag.FUTURE_TIMESTAMP] == 1
+    assert any("future" in w for w in result.warnings)
+    assert not QualityFlag.FUTURE_TIMESTAMP.is_valid
+
+
+def test_future_guard_allows_small_clock_skew(turbine: Turbine) -> None:
+    rows = hourly(T0, [5.0, 6.0])
+    result = compute_yield(rows, MAST, turbine, NO_LOSS_SITE, now=T0 - timedelta(minutes=30))
+    assert result.future_rows == 0
+    assert result.valid_hours == 2
+
+
+def test_coverage_below_threshold_is_flagged(turbine: Turbine) -> None:
+    sparse = compute_yield(hourly(T0, [5.0] * 24), MAST, turbine, NO_LOSS_SITE)
+    assert sparse.coverage_sufficient is False
+    assert any("coverage" in w for w in sparse.warnings)
+
+    full_year = hourly(T0, [5.0] * HOURS_PER_YEAR)
+    dense = compute_yield(full_year, MAST, turbine, NO_LOSS_SITE)
+    assert dense.coverage_sufficient is True
+    assert dense.warnings == ()

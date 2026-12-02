@@ -12,7 +12,7 @@ import logging
 import re
 import sys
 import threading
-from collections import deque
+from collections import OrderedDict
 from collections.abc import Iterable
 from typing import IO, Any
 
@@ -31,19 +31,42 @@ _BEARER = re.compile(r"(?i)\b(bearer)\s+[A-Za-z0-9\-._~+/]+=*")
 _URL_PASSWORD = re.compile(r"(://[^:/@\s]+:)[^@\s]+(@)")
 
 _MIN_SECRET_LENGTH = 6
-_MAX_REGISTERED_SECRETS = 64
+_MAX_ROTATING_SECRETS = 64
 
 _secrets_lock = threading.Lock()
-_registered_secrets: deque[str] = deque(maxlen=_MAX_REGISTERED_SECRETS)
+# Configured secrets (client secret, DSNs, heartbeat URL) are few and must never be
+# forgotten. Rotating values (access tokens) arrive hourly forever, so only those live
+# in a bounded, least-recently-registered-first structure.
+_static_secrets: set[str] = set()
+_rotating_secrets: OrderedDict[str, None] = OrderedDict()
 
 
-def register_secret(value: str | None) -> None:
-    """Mask every future occurrence of ``value`` in log output (e.g. a fresh access token)."""
+def register_secret(value: str | None, *, rotating: bool = False) -> None:
+    """Mask every future occurrence of ``value`` in log output.
+
+    ``rotating=True`` is for short-lived values such as access tokens: only the newest
+    ``_MAX_ROTATING_SECRETS`` of them are kept. Static secrets are kept for the life of
+    the process.
+    """
     if not value or len(value) < _MIN_SECRET_LENGTH:
         return
     with _secrets_lock:
-        if value not in _registered_secrets:
-            _registered_secrets.append(value)
+        if not rotating:
+            _static_secrets.add(value)
+            _rotating_secrets.pop(value, None)
+            return
+        if value in _static_secrets:
+            return
+        _rotating_secrets[value] = None
+        _rotating_secrets.move_to_end(value)
+        while len(_rotating_secrets) > _MAX_ROTATING_SECRETS:
+            _rotating_secrets.popitem(last=False)
+
+
+def _current_secrets() -> tuple[str, ...]:
+    with _secrets_lock:
+        # Longest first, so a secret containing another one is masked as a whole.
+        return tuple(sorted((*_static_secrets, *_rotating_secrets), key=len, reverse=True))
 
 
 def _scrub_text(text: str, secrets: Iterable[str]) -> str:
@@ -78,8 +101,7 @@ def _scrub_item(key: Any, value: Any, secrets: tuple[str, ...]) -> Any:
 
 def redact(_logger: WrappedLogger, _method: str, event_dict: EventDict) -> EventDict:
     """structlog processor that masks secrets anywhere in the event."""
-    with _secrets_lock:
-        secrets = tuple(_registered_secrets)
+    secrets = _current_secrets()
     for key in list(event_dict):
         event_dict[key] = _scrub_item(key, event_dict[key], secrets)
     return event_dict

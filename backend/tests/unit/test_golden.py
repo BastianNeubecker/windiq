@@ -85,7 +85,10 @@ def test_golden() -> None:
     assert r.measured_only.net_mwh == pytest.approx(8.2 * 0.893564)
     assert r.headline.full_load_hours == pytest.approx(8023.311156 / 2.0)
 
-    expected_flags = dict.fromkeys(QualityFlag, 1) | {QualityFlag.OK: 6}
+    expected_flags = dict.fromkeys(QualityFlag, 1) | {
+        QualityFlag.OK: 6,
+        QualityFlag.FUTURE_TIMESTAMP: 0,
+    }
     assert dict(r.flag_counts) == expected_flags
 
     months = {m.month: m for m in r.monthly}

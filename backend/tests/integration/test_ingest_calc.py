@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import Engine, func, select, text
 from sqlalchemy.orm import Session, sessionmaker
+from structlog.testing import capture_logs
 
 from tests.integration.fakes import START, FakeSource, iso, row, rows, turbine_payload
 from windiq.calc import run_calculation
@@ -18,8 +20,15 @@ from windiq.db.models import (
     Measurement,
     MeasurementRevision,
 )
-from windiq.ingest import WATERMARK_OVERLAP, fail_orphaned_runs, run_ingest
-from windiq.sources import SourceUnavailableError
+from windiq.ingest import (
+    WATERMARK_OVERLAP,
+    WORKER_LOCK_KEY,
+    fail_orphaned_runs,
+    run_ingest,
+    worker_lock,
+)
+from windiq.ingest.service import _candidate_from_source, _upsert_current
+from windiq.sources import RawMeasurement, SourceUnavailableError
 
 pytestmark = pytest.mark.db
 
@@ -303,3 +312,219 @@ def test_orphaned_running_runs_are_failed(factory: Factory) -> None:
         s.add(IngestRun(started_at=datetime.now(UTC), status="running", trigger="worker"))
     assert fail_orphaned_runs(factory) == 1
     assert runs(factory)[0].status == "failed"
+
+
+# --- master data rollbacks ------------------------------------------------------
+
+
+def test_master_data_rollback_reuses_snapshot_and_is_a_cause(
+    factory: Factory, source: FakeSource
+) -> None:
+    cycle(factory, source)
+    source.turbine = turbine_payload(version=50, rated_kw=3400)
+    cycle(factory, source)
+    source.turbine = turbine_payload(version=49)  # upstream serves the earlier payload again
+
+    outcome = run_ingest(factory, source)
+    calc = run_calculation(factory, GapPolicy.EXTRAPOLATE)
+
+    assert outcome.status == "ok"
+    assert outcome.master_changes == ["turbine v50→v49"]
+    with factory() as s:
+        turbines = s.scalars(
+            select(MasterDataSnapshot)
+            .where(MasterDataSnapshot.entity == "turbine")
+            .order_by(MasterDataSnapshot.id)
+        ).all()
+    assert [t.version for t in turbines] == [49, 50]  # no duplicate row
+    assert calc.cause == "master_data_changed: turbine v50→v49"
+    first, _second, third = calcs(factory)
+    assert third.master_versions["turbine"]["snapshot_id"] == turbines[0].id
+    assert third.p50 == pytest.approx(first.p50)
+
+    again = run_ingest(factory, source)  # stable again: no change, no new calculation
+    assert again.master_changes == []
+    assert run_calculation(factory, GapPolicy.EXTRAPOLATE).status == "unchanged"
+
+
+def test_master_data_rollback_logs_warning(factory: Factory, source: FakeSource) -> None:
+    run_ingest(factory, source)
+    source.turbine = turbine_payload(version=50)
+    run_ingest(factory, source)
+    source.turbine = turbine_payload(version=49)
+    with capture_logs() as events:
+        run_ingest(factory, source)
+    regressions = [e for e in events if e["event"] == "master_data_version_regressed"]
+    assert len(regressions) == 1
+    assert regressions[0]["log_level"] == "warning"
+    assert (regressions[0]["entity"], regressions[0]["from_version"]) == ("turbine", 50)
+    assert regressions[0]["to_version"] == 49
+
+
+def test_unversioned_mast_revert_reuses_local_version(factory: Factory, source: FakeSource) -> None:
+    run_ingest(factory, source)
+    original = dict(source.mast)
+    source.mast = {**original, "name": "Renamed mast"}
+    run_ingest(factory, source)
+    source.mast = original
+
+    outcome = run_ingest(factory, source)
+
+    assert outcome.master_changes == ["mast v2→v1"]
+    with factory() as s:
+        assert s.scalar(select(func.count()).where(MasterDataSnapshot.entity == "mast")) == 2
+
+
+# --- reconciliation ---------------------------------------------------------------
+
+
+class MovingClock:
+    def __init__(self, start: datetime) -> None:
+        self.now = start
+
+    def __call__(self) -> datetime:
+        return self.now
+
+
+def test_reconciliation_heals_row_skipped_by_offset_drift(factory: Factory) -> None:
+    source = FakeSource(measurements=rows(60))
+
+    def oldest_rolls_off(number: int, src: FakeSource) -> None:
+        if number == 1 and src.measurements[0]["timestamp"] == iso(START):
+            del src.measurements[0]  # the offset of page 2 now skips hour 25
+
+    source.after_page = oldest_rolls_off
+    clock = MovingClock(datetime(2026, 3, 1, tzinfo=UTC))
+
+    first = run_ingest(factory, source, clock=clock)
+    hour_25 = ("MM-1", START + timedelta(hours=25))
+    with factory() as s:
+        assert s.get(Measurement, hour_25) is None
+    assert (first.sync_mode, first.trigger) == ("full", "initial")
+    assert first.rows_seen == 59
+
+    clock.now += timedelta(hours=1)
+    incremental = run_ingest(factory, source, clock=clock)
+    assert incremental.sync_mode == "incremental"
+    with factory() as s:
+        assert s.get(Measurement, hour_25) is None  # incremental syncs cannot see it
+
+    clock.now += timedelta(hours=24)
+    reconcile = run_ingest(factory, source, clock=clock)
+
+    assert (reconcile.sync_mode, reconcile.trigger) == ("full", "reconcile")
+    assert reconcile.rows_new == 1
+    with factory() as s:
+        assert s.get(Measurement, hour_25) is not None
+    assert [r.trigger for r in runs(factory)] == ["initial", "worker", "reconcile"]
+    assert source.calls[-1] == {"since": None, "updated_since": None}
+
+    clock.now += timedelta(hours=1)
+    assert run_ingest(factory, source, clock=clock).sync_mode == "incremental"
+
+
+def test_reconciliation_interval_is_configurable(factory: Factory, source: FakeSource) -> None:
+    clock = MovingClock(datetime(2026, 3, 1, tzinfo=UTC))
+    run_ingest(factory, source, clock=clock)
+    clock.now += timedelta(hours=2)
+    hourly = run_ingest(factory, source, clock=clock, full_resync_interval=timedelta(hours=1))
+    assert hourly.sync_mode == "full"
+    clock.now += timedelta(minutes=5)
+    assert run_ingest(factory, source, clock=clock, force_full=True).trigger == "reconcile"
+    assert run_ingest(factory, source, clock=clock, full_resync_interval=None).sync_mode == (
+        "incremental"
+    )
+
+
+def test_incremental_page_drift_is_healed_by_reconciliation(factory: Factory) -> None:
+    """A revised row moving between pages of an incremental sync is skipped, then healed."""
+    source = FakeSource(measurements=rows(10), page_size=2)
+    clock = MovingClock(datetime(2026, 3, 1, tzinfo=UTC))
+    run_ingest(factory, source, clock=clock)
+    later = START + timedelta(days=30)
+    for h in range(4):
+        source.measurements[h] = row(h, 11.0, version=2, updated_at=later + timedelta(minutes=h))
+
+    def first_revision_touched_again(number: int, src: FakeSource) -> None:
+        if number == 1:  # hour 0 is revised again and jumps to the end of updated_at order
+            src.measurements[0] = row(0, 12.0, version=3, updated_at=later + timedelta(hours=1))
+            src.measurements[2] = row(2, 13.0, version=3, updated_at=later + timedelta(hours=2))
+
+    def versions() -> list[int]:
+        with factory() as s:
+            current = {m.ts_utc: m.version for m in s.scalars(select(Measurement))}
+        return [current[START + timedelta(hours=h)] for h in range(4)]
+
+    source.after_page = first_revision_touched_again
+    clock.now += timedelta(hours=1)
+    run_ingest(factory, source, clock=clock)
+    source.after_page = None
+    assert versions() == [3, 1, 3, 2]  # hour 1's revision slid past the offset cursor
+    clock.now += timedelta(hours=1)
+    assert run_ingest(factory, source, clock=clock).sync_mode == "incremental"
+    assert versions() == [3, 1, 3, 2]  # behind the watermark: incremental never sees it
+
+    clock.now += timedelta(days=1)
+    assert run_ingest(factory, source, clock=clock).trigger == "reconcile"
+    assert versions() == [3, 2, 3, 2]
+
+
+# --- concurrency ------------------------------------------------------------------
+
+
+def _values(hour: int, speed: float, version: int, updated: datetime) -> dict[str, Any]:
+    raw = RawMeasurement.model_validate(row(hour, speed, version=version, updated_at=updated))
+    now = START + timedelta(days=365)
+    candidate = _candidate_from_source(raw, "MM-1", f"hash-{hour}-{version}-{speed}", now)
+    return candidate.values
+
+
+def test_upsert_never_replaces_higher_precedence_row(factory: Factory) -> None:
+    run_ingest(factory, FakeSource(measurements=[]))  # provides an ingest_run row
+    hour = ("MM-1", START + timedelta(hours=1))
+    t = START + timedelta(days=1)
+
+    def upsert(speed: float, version: int, updated: datetime) -> bool:
+        with factory() as s, s.begin():
+            return _upsert_current(
+                s, _values(1, speed, version, updated), run_id=1, now=t, changed=True
+            )
+
+    def stored() -> tuple[int, float | None]:
+        with factory() as s:
+            m = s.get(Measurement, hour)
+            assert m is not None
+            return m.version, m.wind_speed_ms
+
+    assert upsert(8.0, 3, t)
+    assert not upsert(5.0, 2, t + timedelta(days=1))  # stale writer, lower version
+    assert stored() == (3, 8.0)
+    assert not upsert(6.0, 3, t - timedelta(hours=1))  # same version, older updated_at
+    assert stored() == (3, 8.0)
+    assert upsert(7.0, 3, t + timedelta(hours=1))  # same version, newer
+    assert stored() == (3, 7.0)
+    assert upsert(9.0, 4, t - timedelta(days=5))  # higher version always wins
+    assert stored() == (4, 9.0)
+
+
+def test_orphans_are_only_failed_while_holding_the_lock(factory: Factory, engine: Engine) -> None:
+    with factory() as s, s.begin():
+        s.add(IngestRun(started_at=datetime.now(UTC), status="running", trigger="worker"))
+
+    with engine.connect() as other_worker:
+        other_worker.execute(text("SELECT pg_advisory_lock(:k)"), {"k": WORKER_LOCK_KEY})
+        assert fail_orphaned_runs(factory) == 0
+        assert runs(factory)[0].status == "running"  # the other worker's live run
+        other_worker.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": WORKER_LOCK_KEY})
+
+    assert fail_orphaned_runs(factory) == 1
+    assert runs(factory)[0].status == "failed"
+
+
+def test_worker_lock_is_exclusive(factory: Factory) -> None:
+    with worker_lock(factory) as first:
+        assert first
+        with worker_lock(factory) as second:
+            assert not second
+    with worker_lock(factory) as again:
+        assert again

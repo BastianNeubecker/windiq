@@ -14,20 +14,30 @@ from windiq.api import schemas
 from windiq.api.health import (
     CONSECUTIVE_FAILURES_DEGRADED,
     MEASUREMENT_AGE_DEGRADED,
+    MIN_COVERAGE_FOR_EXTRAPOLATION,
     NO_SUCCESS_DOWN,
     STALE_AFTER,
     Health,
     assess_health,
 )
-from windiq.core.models import VALID_FLAGS
+from windiq.core.models import VALID_FLAGS, QualityFlag
 from windiq.db.models import Calculation, MasterDataSnapshot, Measurement
 from windiq.db.session import check_database
 from windiq.sources.base import RawMast, RawSite, RawTurbine
 
-__all__ = ["DEFAULT_MEASUREMENT_SPAN", "MAX_MEASUREMENT_SPAN", "api_router", "ops_router"]
+__all__ = [
+    "DEFAULT_MEASUREMENT_SPAN",
+    "MAX_MEASUREMENT_ROWS",
+    "MAX_MEASUREMENT_SPAN",
+    "api_router",
+    "ops_router",
+]
 
 MAX_MEASUREMENT_SPAN = timedelta(days=366)
 """Upper bound for ``/measurements`` (one leap year of hourly values)."""
+
+MAX_MEASUREMENT_ROWS = int(MAX_MEASUREMENT_SPAN.total_seconds() // 3600) + 48
+"""Hard row cap for ``/measurements`` (one row per hour plus slack), whatever the data."""
 
 DEFAULT_MEASUREMENT_SPAN = timedelta(days=7)
 MAX_LIST_LIMIT = 1000
@@ -317,7 +327,11 @@ def get_measurements(
         if value is not None and value.tzinfo is None:
             raise HTTPException(422, f"'{name}' needs a UTC offset")
     if to is None:
-        latest = session.scalar(select(func.max(Measurement.ts_utc)))
+        latest = session.scalar(
+            select(func.max(Measurement.ts_utc)).where(
+                Measurement.quality_flag != QualityFlag.FUTURE_TIMESTAMP.value
+            )
+        )
         to = (latest + timedelta(hours=1)) if latest else datetime.now(UTC)
     if from_ is None:
         from_ = to - DEFAULT_MEASUREMENT_SPAN
@@ -329,6 +343,7 @@ def get_measurements(
         select(Measurement)
         .where(Measurement.ts_utc >= from_, Measurement.ts_utc < to)
         .order_by(Measurement.ts_utc)
+        .limit(MAX_MEASUREMENT_ROWS)
     ).all()
     return {
         "from": from_,
@@ -353,6 +368,7 @@ _THRESHOLDS = {
     "consecutive_failures_degraded": CONSECUTIVE_FAILURES_DEGRADED,
     "no_success_down_s": NO_SUCCESS_DOWN.total_seconds(),
     "stale_after_s": STALE_AFTER.total_seconds(),
+    "min_coverage_for_extrapolation": MIN_COVERAGE_FOR_EXTRAPOLATION,
 }
 
 

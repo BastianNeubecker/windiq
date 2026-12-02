@@ -8,38 +8,55 @@ transaction, so state and watermark never move on a failed run.
 The first run (no watermark yet) fetches everything. Later runs ask for rows changed
 since ``watermark - WATERMARK_OVERLAP``; re-delivered rows are recognised by their
 content hash and counted as unchanged.
+
+Offset cursors can skip a row when the data shifts between two page requests (the
+oldest hour rolls off during a full sync, or a revised row moves in ``updated_at``
+order during a multi-page incremental sync). Rather than trying to detect that per
+page, a *reconciliation* (full sync, trigger ``reconcile``) runs periodically
+(``FULL_RESYNC_INTERVAL``, and on the first cycle of a worker process). Re-delivered
+rows are cheap no-ops thanks to the content hash, and anything skipped is picked up.
+
+Concurrency: worker cycles are serialised with a PostgreSQL advisory lock
+(:func:`worker_lock`); the current-row upsert is additionally guarded so that a
+lower-precedence row can never overwrite a higher one.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol, runtime_checkable
 
 import structlog
-from sqlalchemy import select, update
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import Engine, and_, func, literal, or_, select, text, update
+from sqlalchemy.dialects.postgresql import TIMESTAMP, insert
 from sqlalchemy.orm import Session, sessionmaker
 
+from windiq.core import QualityFlag
 from windiq.core import RawMeasurement as CoreMeasurement
-from windiq.core.quality import assess, precedence_key
+from windiq.core.quality import assess, is_future, parse_utc, precedence_key
 from windiq.db.models import IngestRun, MasterDataSnapshot, Measurement, MeasurementRevision
 from windiq.sources.base import MasterData, MeasurementSource, RawMeasurement
 from windiq.sources.windiq_api import RequestStats
 
 __all__ = [
+    "FULL_RESYNC_INTERVAL",
     "MAX_ERROR_MESSAGE_LENGTH",
     "WATERMARK_OVERLAP",
+    "WORKER_LOCK_KEY",
     "IngestOutcome",
     "StatsReporter",
     "core_measurement",
+    "current_master_snapshot",
     "decode_raw_speed",
     "encode_raw_speed",
     "fail_orphaned_runs",
     "run_ingest",
+    "worker_lock",
 ]
 
 _log = structlog.get_logger(__name__)
@@ -47,7 +64,16 @@ _log = structlog.get_logger(__name__)
 WATERMARK_OVERLAP = timedelta(minutes=10)
 """Incremental syncs re-read this much before the watermark to tolerate clock skew."""
 
+FULL_RESYNC_INTERVAL = timedelta(hours=24)
+"""Default age of the last successful full sync after which a reconciliation runs."""
+
+WORKER_LOCK_KEY = 0x57494E44_49510001
+"""PostgreSQL advisory lock key that serialises worker cycles across processes."""
+
 MAX_ERROR_MESSAGE_LENGTH = 2000
+_FUTURE = QualityFlag.FUTURE_TIMESTAMP.value
+_MAX_FUTURE_REASSESS = 1000
+_MIN_TS = literal("-infinity").cast(TIMESTAMP(timezone=True))
 _ORPHAN_ERROR = "run did not finish (process stopped)"
 _CURRENT_ONLY = frozenset({"wind_speed_ms", "quality_flag"})
 
@@ -68,6 +94,7 @@ class IngestOutcome:
     run_id: int
     status: str
     sync_mode: str
+    trigger: str = "worker"
     rows_seen: int = 0
     rows_new: int = 0
     rows_revised: int = 0
@@ -146,10 +173,14 @@ class _Candidate:
         return (v["version"], v["raw_wind_speed"], v["raw_unit"], v["wind_direction_deg"])
 
 
-def _candidate_from_source(row: RawMeasurement, mast_id: str, row_hash: str) -> _Candidate:
+def _candidate_from_source(
+    row: RawMeasurement, mast_id: str, row_hash: str, now: datetime
+) -> _Candidate:
     assert row.timestamp_parsed is not None  # guaranteed by RawMeasurement validation
     ts_utc = row.timestamp_parsed.astimezone(UTC).replace(minute=0, second=0, microsecond=0)
     speed, flag = assess(row.wind_speed, row.unit)
+    if is_future(row.timestamp_parsed, now):
+        speed, flag = None, QualityFlag.FUTURE_TIMESTAMP
     values = {
         "mast_id": mast_id,
         "ts_utc": ts_utc,
@@ -247,7 +278,7 @@ def _apply_page(
         counters.seen += 1
         _note_updated_at(counters, row.updated_at_parsed)
         if row_hash not in known and row_hash not in fresh:
-            fresh[row_hash] = _candidate_from_source(row, mast_id, row_hash)
+            fresh[row_hash] = _candidate_from_source(row, mast_id, row_hash, now)
     if not fresh:
         return
 
@@ -284,30 +315,110 @@ def _apply_page(
     for hour, candidate in winners.items():
         before = previous.get(hour)
         changed = before is None or before.content != candidate.content
+        if not _upsert_current(session, candidate.values, run_id=run_id, now=now, changed=changed):
+            continue  # a higher-precedence row was committed concurrently
         if before is None:
             counters.new += 1
         elif changed:
             counters.revised += 1
-        markers = {"last_changed_at": now, "last_changed_run_id": run_id}
-        stmt = insert(Measurement).values(
-            **candidate.values, **markers, first_seen_at=now, first_seen_run_id=run_id
+
+
+def _upsert_current(
+    session: Session, values: dict[str, Any], *, run_id: int, now: datetime, changed: bool
+) -> bool:
+    """Insert or replace the current row of an hour; return False if the stored row wins.
+
+    The ``WHERE`` mirrors ``core.precedence_key`` (version, then updated_at), so even a
+    writer working from a stale read never replaces a higher-precedence row.
+    """
+    markers = {"last_changed_at": now, "last_changed_run_id": run_id}
+    stmt = insert(Measurement).values(
+        **values, **markers, first_seen_at=now, first_seen_run_id=run_id
+    )
+    # Same content (e.g. only updated_at touched): refresh raw fields, keep change markers.
+    update_cols = [k for k in values if k not in ("mast_id", "ts_utc")]
+    if changed:
+        update_cols += list(markers)
+    excluded = stmt.excluded
+    written = session.execute(
+        stmt.on_conflict_do_update(
+            index_elements=["mast_id", "ts_utc"],
+            set_={k: excluded[k] for k in update_cols},
+            where=or_(
+                excluded.version > Measurement.version,
+                and_(
+                    excluded.version == Measurement.version,
+                    func.coalesce(excluded.source_updated_at, _MIN_TS)
+                    >= func.coalesce(Measurement.source_updated_at, _MIN_TS),
+                ),
+            ),
+        ).returning(Measurement.ts_utc)
+    ).first()
+    return written is not None  # no row: the WHERE kept the stored row
+
+
+def _reassess_future_rows(session: Session, mast_id: str, now: datetime) -> int:
+    """Re-classify rows flagged ``future_timestamp`` whose time has come; return count."""
+    rows = session.scalars(
+        select(Measurement)
+        .where(Measurement.mast_id == mast_id, Measurement.quality_flag == _FUTURE)
+        .order_by(Measurement.ts_utc)
+        .limit(_MAX_FUTURE_REASSESS)
+    ).all()
+    healed = 0
+    for m in rows:
+        moment = parse_utc(m.raw_timestamp)
+        if moment is None or is_future(moment, now):
+            continue
+        speed, flag = assess(decode_raw_speed(m.raw_wind_speed), m.raw_unit)
+        m.wind_speed_ms, m.quality_flag = speed, flag.value
+        healed += 1
+    return healed
+
+
+def current_master_snapshot(session: Session, entity: str) -> MasterDataSnapshot | None:
+    """The snapshot of ``entity`` the source served most recently (None before the first)."""
+    return session.scalars(
+        select(MasterDataSnapshot)
+        .where(MasterDataSnapshot.entity == entity)
+        .order_by(
+            MasterDataSnapshot.last_seen_run_id.desc().nulls_last(),
+            MasterDataSnapshot.id.desc(),
         )
-        # Same content (e.g. only updated_at touched): refresh raw fields, keep change markers.
-        update_cols = [k for k in candidate.values if k not in ("mast_id", "ts_utc")]
-        if changed:
-            update_cols += list(markers)
-        session.execute(
-            stmt.on_conflict_do_update(
-                index_elements=["mast_id", "ts_utc"],
-                set_={k: stmt.excluded[k] for k in update_cols},
-            )
+        .limit(1)
+    ).first()
+
+
+def _mast_version(session: Session, external_id: str, content_hash: str) -> int:
+    """Local version for the unversioned mast: reuse a known payload's, else max + 1."""
+    known = session.scalar(
+        select(MasterDataSnapshot.version)
+        .where(
+            MasterDataSnapshot.entity == "mast",
+            MasterDataSnapshot.external_id == external_id,
+            MasterDataSnapshot.content_hash == content_hash,
         )
+        .order_by(MasterDataSnapshot.id.desc())
+        .limit(1)
+    )
+    if known is not None:
+        return int(known)
+    highest = session.scalar(
+        select(func.max(MasterDataSnapshot.version)).where(MasterDataSnapshot.entity == "mast")
+    )
+    return int(highest or 0) + 1
 
 
 def _store_master_data(
     session: Session, master: MasterData, run_id: int, now: datetime
 ) -> list[str]:
-    """Insert a snapshot for every entity whose (version, payload) changed; describe changes."""
+    """Record what the source serves now; describe entities whose current snapshot changed.
+
+    Idempotent: a payload seen before (same entity, id, version and hash) reuses its
+    row and only refreshes ``last_seen_*``, so an upstream rollback (v50 -> v49) makes
+    v49 current again instead of violating the unique key. A version going backwards
+    is logged as a warning and reported like any other change (``turbine v50→v49``).
+    """
     changes: list[str] = []
     entities: list[tuple[str, str, int | None, dict[str, Any], datetime | None]] = [
         ("mast", master.mast.id, None, master.mast.source_payload, None),
@@ -328,41 +439,45 @@ def _store_master_data(
     ]
     for entity, external_id, upstream_version, payload, updated_at in entities:
         content_hash = _payload_hash(payload)
-        latest = session.scalars(
-            select(MasterDataSnapshot)
-            .where(MasterDataSnapshot.entity == entity)
-            .order_by(MasterDataSnapshot.id.desc())
-            .limit(1)
-        ).first()
-        if upstream_version is None:  # unversioned: local counter bumped on payload change
-            if latest is not None and latest.content_hash == content_hash:
-                continue
-            version = (latest.version + 1) if latest is not None else 1
+        current = current_master_snapshot(session, entity)
+        if upstream_version is None:
+            version = _mast_version(session, external_id, content_hash)
         else:
             version = upstream_version
-            if (
-                latest is not None
-                and latest.version == version
-                and latest.content_hash == content_hash
-                and latest.external_id == external_id
-            ):
-                continue
-        session.add(
-            MasterDataSnapshot(
-                entity=entity,
-                external_id=external_id,
-                version=version,
-                content_hash=content_hash,
-                payload=payload,
-                source_updated_at=updated_at,
-                fetched_at=now,
-                ingest_run_id=run_id,
-            )
+        stmt = insert(MasterDataSnapshot).values(
+            entity=entity,
+            external_id=external_id,
+            version=version,
+            content_hash=content_hash,
+            payload=payload,
+            source_updated_at=updated_at,
+            fetched_at=now,
+            ingest_run_id=run_id,
+            last_seen_at=now,
+            last_seen_run_id=run_id,
         )
-        if latest is None:
+        snapshot_id = session.execute(
+            stmt.on_conflict_do_update(
+                index_elements=["entity", "external_id", "version", "content_hash"],
+                set_={
+                    "last_seen_at": stmt.excluded.last_seen_at,
+                    "last_seen_run_id": stmt.excluded.last_seen_run_id,
+                },
+            ).returning(MasterDataSnapshot.id)
+        ).scalar_one()
+        if current is not None and current.id == snapshot_id:
+            continue
+        if current is None:
             changes.append(f"{entity} v{version} (initial)")
-        elif latest.version != version:
-            changes.append(f"{entity} v{latest.version}→v{version}")
+        elif current.version != version:
+            changes.append(f"{entity} v{current.version}→v{version}")
+            if upstream_version is not None and version < current.version:
+                _log.warning(
+                    "master_data_version_regressed",
+                    entity=entity,
+                    from_version=current.version,
+                    to_version=version,
+                )
         else:
             changes.append(f"{entity} v{version} (content changed)")
     return changes
@@ -395,8 +510,53 @@ def _truncate(message: str) -> str:
     )
 
 
-def fail_orphaned_runs(factory: sessionmaker[Session], now: datetime | None = None) -> int:
-    """Mark runs left in ``running`` by a killed process as failed; return how many."""
+def _last_full_sync(session: Session) -> datetime | None:
+    return session.scalar(
+        select(func.max(IngestRun.started_at)).where(
+            IngestRun.status.in_(("ok", "partial")), IngestRun.sync_mode == "full"
+        )
+    )
+
+
+@contextmanager
+def worker_lock(factory: sessionmaker[Session]) -> Iterator[bool]:
+    """Try to take the cross-process worker lock; yield whether it was acquired.
+
+    Session-level advisory lock on a dedicated connection, held until the block exits
+    (or the connection dies, in which case PostgreSQL releases it).
+    """
+    engine: Engine = factory.kw["bind"]
+    with engine.connect() as conn:
+        acquired = bool(
+            conn.scalar(text("SELECT pg_try_advisory_lock(:key)"), {"key": WORKER_LOCK_KEY})
+        )
+        conn.commit()  # end the implicit transaction; the lock is session-scoped
+        try:
+            yield acquired
+        finally:
+            if acquired:
+                try:
+                    conn.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": WORKER_LOCK_KEY})
+                    conn.commit()
+                except Exception:  # pragma: no cover - connection lost
+                    conn.invalidate()  # closing the connection releases the lock
+                    _log.warning("worker_lock_release_failed")
+
+
+def fail_orphaned_runs(
+    factory: sessionmaker[Session], now: datetime | None = None, *, lock_held: bool = False
+) -> int:
+    """Mark runs left in ``running`` by a killed process as failed; return how many.
+
+    Only safe while no other worker is mid-cycle, so this takes the worker lock (or
+    trusts ``lock_held``) and does nothing if another worker holds it.
+    """
+    if not lock_held:
+        with worker_lock(factory) as acquired:
+            if not acquired:
+                _log.info("orphan_check_skipped", reason="another worker holds the lock")
+                return 0
+            return fail_orphaned_runs(factory, now, lock_held=True)
     now = now or datetime.now(UTC)
     with factory() as session, session.begin():
         result = session.execute(
@@ -413,18 +573,36 @@ def run_ingest(
     *,
     trigger: str = "worker",
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    full_resync_interval: timedelta | None = FULL_RESYNC_INTERVAL,
+    force_full: bool = False,
 ) -> IngestOutcome:
-    """Run one sync. Returns the outcome; on failure records it and re-raises."""
+    """Run one sync. Returns the outcome; on failure records it and re-raises.
+
+    The sync is a full one (``updated_since`` unset) when there is no watermark yet
+    (trigger ``initial``), when ``force_full`` is set, or when the last successful full
+    sync is older than ``full_resync_interval`` (trigger ``reconcile``).
+    """
     if isinstance(source, StatsReporter):
         source.reset_stats()  # count only this run
     started = clock()
     with factory() as session, session.begin():
         watermark = _last_watermark(session)
+        if watermark is None:
+            full, trigger = True, "initial"
+        else:
+            last_full = _last_full_sync(session)
+            due = full_resync_interval is not None and (
+                last_full is None or started - last_full >= full_resync_interval
+            )
+            full = force_full or due
+            if full:
+                trigger = "reconcile"
+        sync_mode = "full" if full else "incremental"
         run = IngestRun(
             started_at=started,
             status="running",
             trigger=trigger,
-            sync_mode="incremental" if watermark is not None else "full",
+            sync_mode=sync_mode,
             watermark_before=watermark,
         )
         session.add(run)
@@ -433,10 +611,11 @@ def run_ingest(
     outcome = IngestOutcome(
         run_id=run_id,
         status="running",
-        sync_mode="incremental" if watermark is not None else "full",
+        sync_mode=sync_mode,
+        trigger=trigger,
         watermark_before=watermark,
     )
-    log = _log.bind(run_id=run_id, sync_mode=outcome.sync_mode)
+    log = _log.bind(run_id=run_id, sync_mode=sync_mode, trigger=trigger)
     log.info("ingest_started", watermark=watermark.isoformat() if watermark else None)
 
     counters = _Counters()
@@ -447,7 +626,11 @@ def run_ingest(
             master = source.fetch_master_data()
             outcome.master_changes = _store_master_data(session, master, run_id, now)
             mast_id = master.mast.id
-            updated_since = watermark - WATERMARK_OVERLAP if watermark is not None else None
+            # A multi-page incremental sync can still skip a row that moves between pages
+            # (offset cursor); the periodic reconciliation heals that.
+            updated_since = (
+                watermark - WATERMARK_OVERLAP if watermark is not None and not full else None
+            )
             for page in source.iter_measurement_pages(updated_since=updated_since):
                 counters.rejected += len(page.rejected)
                 if page.data:
@@ -459,6 +642,9 @@ def run_ingest(
                         now=now,
                         counters=counters,
                     )
+            healed = _reassess_future_rows(session, mast_id, now)
+            if healed:
+                log.info("future_rows_reassessed", count=healed)
             watermark_after = _max_dt(watermark, counters.max_updated_at)
             status = "partial" if counters.rejected else "ok"
             http = _http_counters(source)

@@ -12,11 +12,14 @@ from datetime import datetime, timedelta
 from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.orm import Session
 
+from windiq.core.aep import MIN_COVERAGE_FOR_EXTRAPOLATION
+from windiq.core.models import QualityFlag
 from windiq.db.models import Calculation, IngestRun, Measurement
 
 __all__ = [
     "CONSECUTIVE_FAILURES_DEGRADED",
     "MEASUREMENT_AGE_DEGRADED",
+    "MIN_COVERAGE_FOR_EXTRAPOLATION",
     "NO_SUCCESS_DOWN",
     "STALE_AFTER",
     "Health",
@@ -88,13 +91,18 @@ def assess_health(session: Session, now: datetime) -> Health:
         .limit(1)
     ).first()
     after_success = IngestRun.id > (health.last_success.id if health.last_success else 0)
-    failures = list(
-        session.scalars(
-            select(IngestRun).where(finished, after_success, _cycle_failed()).order_by(IngestRun.id)
+    failed_since_success = (finished, after_success, _cycle_failed())
+    health.consecutive_failures = int(
+        session.scalar(select(func.count(IngestRun.id)).where(*failed_since_success)) or 0
+    )
+    first_failure = session.scalars(
+        select(IngestRun).where(*failed_since_success).order_by(IngestRun.id).limit(1)
+    ).first()
+    health.newest_measurement_at = session.scalar(
+        select(func.max(Measurement.ts_utc)).where(
+            Measurement.quality_flag != QualityFlag.FUTURE_TIMESTAMP.value
         )
     )
-    health.consecutive_failures = len(failures)
-    health.newest_measurement_at = session.scalar(select(func.max(Measurement.ts_utc)))
 
     since = now - ERROR_WINDOW
     row = session.execute(
@@ -117,16 +125,16 @@ def assess_health(session: Session, now: datetime) -> Health:
         select(Calculation).order_by(Calculation.id.desc()).limit(1)
     ).first()
 
-    _staleness(health, failures, now)
+    _staleness(health, first_failure, now)
     _classify(health, now)
     return health
 
 
-def _staleness(health: Health, failures: list[IngestRun], now: datetime) -> None:
+def _staleness(health: Health, first_failure: IngestRun | None, now: datetime) -> None:
     success_at = health.last_success.finished_at if health.last_success else None
-    if failures:
+    if first_failure is not None:
         health.stale = True
-        health.stale_since = failures[0].finished_at or failures[0].started_at
+        health.stale_since = first_failure.finished_at or first_failure.started_at
     elif success_at is None or now - success_at > STALE_AFTER:
         health.stale = health.calculation is not None
         if success_at is not None:
@@ -150,6 +158,12 @@ def _classify(health: Health, now: datetime) -> None:
     newest = health.newest_measurement_at
     if newest is not None and now - newest > MEASUREMENT_AGE_DEGRADED:
         degraded.append(f"newest measurement is older than {_hours(MEASUREMENT_AGE_DEGRADED)}")
+    calc = health.calculation
+    if calc is not None and calc.coverage < MIN_COVERAGE_FOR_EXTRAPOLATION:
+        degraded.append(
+            f"coverage {calc.coverage:.1%} is below the "
+            f"{MIN_COVERAGE_FOR_EXTRAPOLATION:.0%} minimum for a reliable extrapolation"
+        )
     if down:
         health.state, health.reasons = "down", down + degraded
     elif degraded:

@@ -22,6 +22,7 @@ from windiq.api.health import (
 from windiq.calc import run_calculation
 from windiq.config import Settings
 from windiq.core import GapPolicy
+from windiq.db.models import Measurement
 from windiq.ingest import run_ingest
 from windiq.sources import SourceUnavailableError
 
@@ -217,11 +218,11 @@ def test_measurements_bounded(
     assert reversed_range.status_code == 422
 
 
-def test_status_ok(
-    factory: sessionmaker[Session], source: FakeSource, make_client: Callable[..., TestClient]
-) -> None:
-    seed(factory, source)
-    body = make_client().get("/api/v1/status").json()
+def test_status_ok(factory: sessionmaker[Session], make_client: Callable[..., TestClient]) -> None:
+    year = FakeSource(measurements=rows(8760), page_size=5000)
+    now = START + timedelta(hours=8760)
+    seed(factory, year, now)
+    body = make_client(now + timedelta(minutes=1)).get("/api/v1/status").json()
     assert body["status"] == "ok"
     assert body["reasons"] == []
     assert body["database"] == "ok"
@@ -240,7 +241,7 @@ def test_status_degraded_on_old_measurements(
     run_ingest(factory, source, clock=at(later))  # fresh sync, but nothing new upstream
     body = make_client(later).get("/api/v1/status").json()
     assert body["status"] == "degraded"
-    assert body["reasons"] == ["newest measurement is older than 2 h"]
+    assert "newest measurement is older than 2 h" in body["reasons"]
     assert body["stale"] is False
 
 
@@ -257,7 +258,8 @@ def test_failed_run_marks_yield_stale(
     assert body["stale"] is True
     assert body["stale_since"] == "2026-01-04T00:05:00Z"
     status = client.get("/api/v1/status").json()
-    assert status["status"] == "ok"  # a single failure is not degraded yet
+    # A single failure is not degraded yet (only the low test coverage is reported).
+    assert not any("consecutive" in reason for reason in status["reasons"])
     assert status["consecutive_failures"] == 1
 
 
@@ -337,3 +339,79 @@ def test_openapi_documents_endpoints(make_client: Callable[..., TestClient]) -> 
         "/readyz",
     ):
         assert path in paths
+
+
+def test_low_coverage_is_flagged_and_degrades_status(
+    factory: sessionmaker[Session], source: FakeSource, make_client: Callable[..., TestClient]
+) -> None:
+    seed(factory, source)  # 72 h of 8760: far below the extrapolation threshold
+    client = make_client()
+
+    body = client.get("/api/v1/yield").json()
+    assert body["coverage_sufficient"] is False
+    assert any("coverage" in w for w in body["warnings"])
+
+    status = client.get("/api/v1/status").json()
+    assert status["status"] == "degraded"
+    assert any("coverage 0.8%" in reason for reason in status["reasons"])
+    assert status["thresholds"]["min_coverage_for_extrapolation"] == 0.9
+
+
+def test_future_timestamp_does_not_move_window(
+    factory: sessionmaker[Session], make_client: Callable[..., TestClient]
+) -> None:
+    data = [*rows(72), row(24 * 40, 9.0)]  # one stray row 40 days ahead
+    seed(factory, FakeSource(measurements=data))
+    client = make_client()
+
+    body = client.get("/api/v1/yield").json()
+    assert body["window_end"] == "2026-01-04T00:00:00Z"
+    assert body["valid_hours"] == 72
+    assert body["future_rows"] == 1
+    assert any("future" in w for w in body["warnings"])
+    status = client.get("/api/v1/status").json()
+    assert status["newest_measurement_at"] == "2026-01-03T23:00:00Z"
+    items = client.get("/api/v1/measurements").json()["items"]
+    assert items[-1]["ts_utc"] == "2026-01-03T23:00:00Z"
+
+
+def test_future_flag_is_reassessed_once_the_time_has_come(
+    factory: sessionmaker[Session], source: FakeSource
+) -> None:
+    source.measurements.append(row(80, 9.0))  # 9 h ahead of T0
+    seed(factory, source)
+    hour = START + timedelta(hours=80)
+    with factory() as s:
+        stored = s.get(Measurement, ("MM-1", hour))
+        assert stored is not None
+        assert (stored.quality_flag, stored.wind_speed_ms) == ("future_timestamp", None)
+
+    run_ingest(factory, source, clock=at(hour))
+    with factory() as s:
+        stored = s.get(Measurement, ("MM-1", hour))
+        assert stored is not None
+        assert (stored.quality_flag, stored.wind_speed_ms) == ("ok", 9.0)
+
+
+def test_read_endpoints_are_cacheable_and_compressed(
+    factory: sessionmaker[Session], source: FakeSource, make_client: Callable[..., TestClient]
+) -> None:
+    seed(factory, source)
+    client = make_client()
+
+    for path in ("/api/v1/yield", "/api/v1/measurements", "/api/v1/quality", "/api/v1/history"):
+        response = client.get(path, headers={"Accept-Encoding": "gzip"})
+        assert response.status_code == 200, path
+        assert response.headers["cache-control"] == "public, max-age=60", path
+    big = client.get("/api/v1/measurements", headers={"Accept-Encoding": "gzip"})
+    assert big.headers["content-encoding"] == "gzip"
+    assert client.get("/api/v1/status").headers["cache-control"] == "no-store"
+    assert client.get("/healthz").headers["cache-control"] == "no-store"
+
+
+def test_errors_are_not_cached(
+    factory: sessionmaker[Session], make_client: Callable[..., TestClient]
+) -> None:
+    response = make_client().get("/api/v1/yield")
+    assert response.status_code == 503
+    assert response.headers["cache-control"] == "no-store"

@@ -82,6 +82,17 @@ class YieldResponse(CalculationMeta):
     hours_present: int
     valid_hours: int
     coverage: float = Field(description="valid_hours / 8760")
+    coverage_sufficient: bool = Field(
+        default=True,
+        description="False when coverage is below MIN_COVERAGE_FOR_EXTRAPOLATION (0.9): "
+        "the extrapolated figure is then not representative of a full year",
+    )
+    warnings: list[str] = Field(
+        default_factory=list, description="Caveats about this calculation's inputs"
+    )
+    future_rows: int = Field(
+        default=0, description="Rows ignored because their timestamp is > 2 h in the future"
+    )
     mean_wind_speed_measured_ms: float | None
     mean_wind_speed_hub_ms: float | None
     shear_exponent: float
@@ -277,6 +288,7 @@ class StatusThresholds(_Model):
     consecutive_failures_degraded: int
     no_success_down_s: float
     stale_after_s: float
+    min_coverage_for_extrapolation: float
 
 
 class StatusResponse(_Model):

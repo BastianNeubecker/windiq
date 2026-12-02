@@ -62,13 +62,20 @@ class MasterDataSnapshot(Base):
     """One distinct version of a master data entity.
 
     Turbine and site carry an upstream ``version``. The mast is unversioned upstream,
-    so its version is a local counter bumped whenever the payload hash changes.
+    so its version is a local counter bumped whenever the payload hash changes (a
+    payload seen before gets its earlier version back).
+
+    A payload served again later (e.g. upstream rolls back v50 -> v49) reuses its row;
+    ``last_seen_run_id``/``last_seen_at`` are refreshed on every sync. The *current*
+    master data of an entity is the row seen most recently, i.e. what the source
+    serves now, not the highest version.
     """
 
     __tablename__ = "master_data_snapshot"
     __table_args__ = (
         UniqueConstraint("entity", "external_id", "version", "content_hash"),
         Index("ix_master_data_snapshot_entity_id", "entity", "id"),
+        Index("ix_master_data_snapshot_entity_last_seen", "entity", "last_seen_run_id"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -80,6 +87,8 @@ class MasterDataSnapshot(Base):
     source_updated_at: Mapped[datetime | None] = mapped_column(Timestamp)
     fetched_at: Mapped[datetime] = mapped_column(Timestamp)
     ingest_run_id: Mapped[int | None] = mapped_column(ForeignKey("ingest_run.id"))
+    last_seen_at: Mapped[datetime | None] = mapped_column(Timestamp)
+    last_seen_run_id: Mapped[int | None] = mapped_column(Integer)
 
 
 class MeasurementRevision(Base):
@@ -144,7 +153,7 @@ class IngestRun(Base):
     started_at: Mapped[datetime] = mapped_column(Timestamp, index=True)
     finished_at: Mapped[datetime | None] = mapped_column(Timestamp)
     status: Mapped[str] = mapped_column(String(16))
-    trigger: Mapped[str] = mapped_column(String(32))
+    trigger: Mapped[str] = mapped_column(String(32))  # worker | initial | reconcile | ...
     sync_mode: Mapped[str | None] = mapped_column(String(16))
     rows_seen: Mapped[int] = mapped_column(Integer, default=0)
     rows_new: Mapped[int] = mapped_column(Integer, default=0)

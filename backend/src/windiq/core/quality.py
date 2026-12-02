@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Iterable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from windiq.core.models import (
     CleanHour,
@@ -21,6 +21,10 @@ SENTINEL_THRESHOLD = -900.0
 
 MAX_PLAUSIBLE_MS = 40.0
 """Hourly means above this (after conversion) are physically implausible."""
+
+MAX_FUTURE_SKEW = timedelta(hours=2)
+"""Rows timestamped further than this after "now" are dropped (flag ``future_timestamp``)
+so that a single stray value cannot move the calculation window into the future."""
 
 _NUMBER_RE = re.compile(r"[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][+-]?\d+)?")
 _MIN_UTC = datetime.min.replace(tzinfo=UTC)
@@ -111,19 +115,30 @@ def precedence_key(row: RawMeasurement) -> tuple[int, datetime, str, str, str, s
     )
 
 
-def clean(measurements: Iterable[RawMeasurement]) -> CleaningResult:
+def is_future(moment: datetime, now: datetime) -> bool:
+    """True if ``moment`` lies more than ``MAX_FUTURE_SKEW`` after ``now``."""
+    return moment > now + MAX_FUTURE_SKEW
+
+
+def clean(measurements: Iterable[RawMeasurement], *, now: datetime | None = None) -> CleaningResult:
     """Normalise rows to UTC hours, keep one current row per hour and flag it.
 
     Rows with an unparseable or naive timestamp are dropped and counted as rejected.
+    With ``now`` given, rows more than ``MAX_FUTURE_SKEW`` in the future are dropped
+    and counted as ``future_rows``.
     """
     winners: dict[datetime, tuple[tuple[int, datetime, str, str, str, str, int], RawMeasurement]]
     winners = {}
     rejected = 0
     duplicates = 0
+    future = 0
     for row in measurements:
         moment = parse_utc(row.timestamp) if isinstance(row.timestamp, str) else None
         if moment is None:
             rejected += 1
+            continue
+        if now is not None and is_future(moment, now):
+            future += 1
             continue
         hour = hour_start(moment)
         key = precedence_key(row)
@@ -150,5 +165,8 @@ def clean(measurements: Iterable[RawMeasurement]) -> CleaningResult:
             )
         )
     return CleaningResult(
-        hours=tuple(hours), duplicates_resolved=duplicates, rejected_rows=rejected
+        hours=tuple(hours),
+        duplicates_resolved=duplicates,
+        rejected_rows=rejected,
+        future_rows=future,
     )
