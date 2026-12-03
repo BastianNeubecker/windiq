@@ -16,6 +16,7 @@ from windiq.core import (
 from windiq.core.aep import (
     HOURS_PER_YEAR,
     bin_index,
+    direction_is_valid,
     energy_figures,
     extrapolate_gross,
     sector_index,
@@ -262,3 +263,23 @@ def test_coverage_below_threshold_is_flagged(turbine: Turbine) -> None:
     dense = compute_yield(full_year, MAST, turbine, NO_LOSS_SITE)
     assert dense.coverage_sufficient is True
     assert dense.warnings == ()
+
+
+@pytest.mark.parametrize("direction", [-999, -1, 361, 400])
+def test_out_of_range_direction_is_excluded_from_wind_rose(
+    turbine: Turbine, direction: int
+) -> None:
+    rows = [
+        raw(timestamp="2026-03-01T00:00:00Z", wind_speed=5.0, direction=90),
+        raw(timestamp="2026-03-01T01:00:00Z", wind_speed=5.0, direction=direction),
+    ]
+    result = compute_yield(rows, MAST, turbine, NO_LOSS_SITE)
+    assert sum(s.hours for s in result.wind_rose) == 1
+    assert result.wind_rose[3].hours == 1  # 90 deg sector
+    # Energy still counts both hours: direction does not affect yield.
+    assert sum(b.hours for b in result.bins) == 2
+
+
+@pytest.mark.parametrize("direction", [0, 359, 360])
+def test_boundary_directions_are_valid(direction: int) -> None:
+    assert direction_is_valid(direction)

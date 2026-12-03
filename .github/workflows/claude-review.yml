@@ -23,7 +23,7 @@ jobs:
       github.event.pull_request.user.login != 'dependabot[bot]' &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
       pull-requests: write
@@ -101,7 +101,7 @@ jobs:
                - `### Risk`: low/medium/high with one sentence of justification.
                Keep it under 400 words. Do not include a top-level heading.
           claude_args: |
-            --max-turns 60
+            --max-turns 120
             --permission-mode default
             --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr diff:*),Bash(gh pr view:*),Read,Grep,Glob"
             --json-schema '{"type":"object","properties":{"summary_markdown":{"type":"string"},"verdict":{"type":"string","enum":["approve","comment","request_changes"]},"blockers":{"type":"integer","minimum":0},"important":{"type":"integer","minimum":0},"nits":{"type":"integer","minimum":0}},"required":["summary_markdown","verdict","blockers","important","nits"]}'

@@ -36,6 +36,19 @@ KWH_PER_MWH = 1000.0
 BIN_WIDTH_MS = 1.0
 SECTOR_COUNT = 12
 SECTOR_WIDTH_DEG = 360.0 / SECTOR_COUNT
+DIRECTION_MIN_DEG = 0
+DIRECTION_MAX_DEG = 360
+
+
+def direction_is_valid(direction_deg: int | None) -> bool:
+    """A direction is usable for the wind rose only within [0, 360] degrees.
+
+    Out-of-range values (logger sentinels such as -999, or 400) are excluded from
+    the wind rose instead of being wrapped into a wrong sector. They do not affect
+    energy figures, which depend on wind speed only.
+    """
+    return direction_deg is not None and DIRECTION_MIN_DEG <= direction_deg <= DIRECTION_MAX_DEG
+
 
 MIN_COVERAGE_FOR_EXTRAPOLATION = 0.9
 """Below this share of valid hours the extrapolated yield is flagged as unreliable."""
@@ -160,8 +173,9 @@ def _bins(valid: Sequence[_ValidHour]) -> tuple[WindSpeedBin, ...]:
 def _wind_rose(valid: Sequence[_ValidHour]) -> tuple[DirectionSector, ...]:
     members: defaultdict[int, list[_ValidHour]] = defaultdict(list)
     for v in valid:
-        if v.hour.wind_direction_deg is not None:
-            members[sector_index(v.hour.wind_direction_deg)].append(v)
+        direction = v.hour.wind_direction_deg
+        if direction is not None and direction_is_valid(direction):
+            members[sector_index(direction)].append(v)
     total = sum(len(m) for m in members.values())
     sectors = []
     for i in range(SECTOR_COUNT):
