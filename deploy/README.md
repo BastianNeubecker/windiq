@@ -16,6 +16,8 @@ Internet ──443──> Caddy (neubecker-web-caddy-1, /opt/neubecker-web, shar
   migrate   alembic upgrade head (one-shot, before every rollout)          256 MB
   api       uvicorn, healthcheck on /readyz                                256 MB
   worker    python -m windiq.worker (sync every 300 s), healthcheck --check 256 MB
+  vector    log shipper: fluentd driver of the above -> Better Stack           64 MB
+            (127.0.0.1:24224 only, own network, see docs/operations.md "Logs")
 ```
 
 - **Edge network**: `windiq_edge` is an external bridge network (subnet `172.31.250.0/28`, gateway `.1`,
@@ -31,8 +33,9 @@ Internet ──443──> Caddy (neubecker-web-caddy-1, /opt/neubecker-web, shar
   `deploy.sh` still re-attaches Caddy idempotently on every deploy as a safety net.
 
 - One image `ghcr.io/bastianneubecker/windiq-backend:<git sha>` (plus `main`) for api, worker
-  and migrate. Containers run read-only, non-root, all capabilities dropped; logs are
-  json-file, 3 x 10 MB per container.
+  and migrate. Containers run read-only, non-root, all capabilities dropped; logs go through
+  the `fluentd` driver to `vector` (Better Stack) with a local dual-logging copy, 3 x 10 MB per
+  container.
 - `.github/workflows/deploy.yml` runs only for `main` and only after CI passed for that exact
   commit: triggered by `workflow_run` when the `CI` workflow completes successfully for a push
   to `main` (skipped if `main` has moved on meanwhile; the newer commit deploys), or by manual
@@ -40,10 +43,10 @@ Internet ──443──> Caddy (neubecker-web-caddy-1, /opt/neubecker-web, shar
   `production` environment additionally only accepts deployments from `main`. Then: build
   and push the image for that SHA → deploy (joins the tailnet as `tag:ci`,
   SSH to `deploy@100.100.101.1`, copies `docker-compose.prod.yml`, `Caddyfile.windiq`,
-  `deploy.sh`, `backup.sh`, runs `deploy.sh <sha>`) → smoke test of `/readyz` and `/api/v1/status`.
+  `vector.yaml`, `deploy.sh`, `backup.sh`, runs `deploy.sh <sha>`) → smoke test of `/readyz` and `/api/v1/status`.
   Runs are serialised (concurrency group `production`, never cancelled).
 - `deploy.sh`: ensure `windiq_edge` + Caddy attachment → install the Caddy site block (see
-  "Caddy") → pull → postgres up → migrate →
+  "Caddy") → pull → vector up (failure only warns) → postgres up → migrate →
   `up -d` → wait up to 90 s until **api and worker** are `healthy`, then 20 s more in which
   neither may turn unhealthy or restart. On failure it starts the previous tag again (same
   checks) and fails the job. Images are pruned (newest 3 kept) only after a release passed.
@@ -62,7 +65,8 @@ Internet ──443──> Caddy (neubecker-web-caddy-1, /opt/neubecker-web, shar
 | | `DEPLOY_SSH_KEY` | ed25519 key for `deploy`; `authorized_keys` entry is `from="100.64.0.0/10",restrict` |
 | | `DEPLOY_KNOWN_HOSTS` | host keys of 100.100.101.1 |
 | | `GITHUB_TOKEN` (automatic) | push to GHCR; the deploy job pipes it to `docker login --password-stdin` on the server and logs out afterwards |
-| Server | `/opt/windiq/.env` (owner deploy, 600) | `WINDIQ_*` API credentials, `POSTGRES_*`, `DATABASE_URL`, `GAP_POLICY`, `CORS_ORIGINS`, `LOG_LEVEL`, `HEARTBEAT_URL`, `SENTRY_DSN`, `SENTRY_ENVIRONMENT`; plus `COMPOSE_FILE`/`COMPOSE_PROJECT_NAME` and `IMAGE_TAG` (written by `deploy.sh`) |
+| Server | `/opt/windiq/vector.env` (owner deploy, 600) | `BETTERSTACK_LOGS_TOKEN`, `BETTERSTACK_LOGS_HOST`; read by the `vector` service only |
+| | `/opt/windiq/.env` (owner deploy, 600) | `WINDIQ_*` API credentials, `POSTGRES_*`, `DATABASE_URL`, `GAP_POLICY`, `CORS_ORIGINS`, `LOG_LEVEL`, `HEARTBEAT_URL`, `SENTRY_DSN`, `SENTRY_ENVIRONMENT`; plus `COMPOSE_FILE`/`COMPOSE_PROJECT_NAME` and `IMAGE_TAG` (written by `deploy.sh`) |
 
 Never commit or print these values. To change one: edit `/opt/windiq/.env` as `deploy`, then
 `docker compose up -d` in `/opt/windiq`.
@@ -94,6 +98,9 @@ docker compose logs -f --tail 100 worker     # JSON lines; look for cycle_finish
 docker compose logs -f --tail 100 api
 docker logs --tail 50 neubecker-web-caddy-1  # access log of the proxy (all sites)
 ```
+
+The same api/worker/migrate/postgres lines are searchable in Better Stack for 3 days (source
+`windiq production`); see [docs/operations.md](../docs/operations.md#logs).
 
 Health: `curl https://windiq.neubecker.dev/readyz` and `/api/v1/status` (`ok|degraded|down`
 with reasons).

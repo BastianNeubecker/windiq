@@ -6,7 +6,7 @@
 #
 # Runs as user `deploy` in /opt/windiq (expects docker-compose.prod.yml, Caddyfile.windiq and .env
 # there). Steps: ensure edge network + Caddy attached -> install site block into the shared
-# Caddy (validate, reload) -> pull -> postgres up -> migrate -> up -d ->
+# Caddy (validate, reload) -> pull -> vector (log shipper) up -> postgres up -> migrate -> up -d ->
 # wait until api (/readyz) AND worker (liveness file) are healthy -> stability window (both
 # still healthy, no restarts) -> persist tag -> prune.
 # The exported IMAGE_TAG also becomes WINDIQ_RELEASE in api/worker/migrate (see the compose file),
@@ -205,6 +205,9 @@ start_release() {
   local tag="$1"
   export IMAGE_TAG="$tag"
   # Called in an `if`, where errexit is off: every step needs its own `|| return 1`.
+  # The log shipper first, so the fluentd driver of the containers below can connect right away.
+  # Never fatal: they log asynchronously and keep a local copy, so shipping is best effort.
+  docker compose up -d --wait --wait-timeout 30 vector || log "WARNING: vector (log shipping) did not start; continuing"
   docker compose up -d --wait --wait-timeout 60 postgres || return 1
   docker compose run --rm --no-deps migrate || return 1
   docker compose up -d --remove-orphans || return 1
@@ -234,7 +237,7 @@ PREV_TAG="$(current_tag)"
 log "deploying ${NEW_TAG} (previous: ${PREV_TAG:-none})"
 
 export IMAGE_TAG="$NEW_TAG"
-docker compose pull --quiet migrate api worker
+docker compose pull --quiet migrate api worker vector
 
 if start_release "$NEW_TAG"; then
   set_tag "$NEW_TAG"

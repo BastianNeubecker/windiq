@@ -179,9 +179,9 @@ jobs:
             ConnectTimeout 20
           EOF
 
-      - name: Copy compose file, Caddy site block and deploy script
+      - name: Copy compose file, Caddy site block, Vector config and deploy script
         run: |
-          scp deploy/docker-compose.prod.yml deploy/Caddyfile.windiq deploy/deploy.sh deploy/backup.sh prod:/opt/windiq/
+          scp deploy/docker-compose.prod.yml deploy/Caddyfile.windiq deploy/vector.yaml deploy/deploy.sh deploy/backup.sh prod:/opt/windiq/
           ssh prod 'chmod 750 /opt/windiq/deploy.sh /opt/windiq/backup.sh'
 
       - name: Pull and roll out
