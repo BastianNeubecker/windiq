@@ -62,7 +62,7 @@ Internet ──443──> Caddy (neubecker-web-caddy-1, /opt/neubecker-web, shar
 | | `DEPLOY_SSH_KEY` | ed25519 key for `deploy`; `authorized_keys` entry is `from="100.64.0.0/10",restrict` |
 | | `DEPLOY_KNOWN_HOSTS` | host keys of 100.100.101.1 |
 | | `GITHUB_TOKEN` (automatic) | push to GHCR; the deploy job pipes it to `docker login --password-stdin` on the server and logs out afterwards |
-| Server | `/opt/windiq/.env` (owner deploy, 600) | `WINDIQ_*` API credentials, `POSTGRES_*`, `DATABASE_URL`, `GAP_POLICY`, `CORS_ORIGINS`, `LOG_LEVEL`, `HEARTBEAT_URL`, `SENTRY_DSN`; plus `COMPOSE_FILE`/`COMPOSE_PROJECT_NAME` and `IMAGE_TAG` (written by `deploy.sh`) |
+| Server | `/opt/windiq/.env` (owner deploy, 600) | `WINDIQ_*` API credentials, `POSTGRES_*`, `DATABASE_URL`, `GAP_POLICY`, `CORS_ORIGINS`, `LOG_LEVEL`, `HEARTBEAT_URL`, `SENTRY_DSN`, `SENTRY_ENVIRONMENT`; plus `COMPOSE_FILE`/`COMPOSE_PROJECT_NAME` and `IMAGE_TAG` (written by `deploy.sh`) |
 
 Never commit or print these values. To change one: edit `/opt/windiq/.env` as `deploy`, then
 `docker compose up -d` in `/opt/windiq`.
@@ -97,6 +97,8 @@ docker logs --tail 50 neubecker-web-caddy-1  # access log of the proxy (all site
 
 Health: `curl https://windiq.neubecker.dev/readyz` and `/api/v1/status` (`ok|degraded|down`
 with reasons).
+
+Monitoring, alerting, status page and runbook: [docs/operations.md](../docs/operations.md).
 
 ## Backups
 
