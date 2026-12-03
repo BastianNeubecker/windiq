@@ -2,7 +2,7 @@ name: Deploy
 
 on:
   push:
-    branches: [main, feat/deploy] # TEMPORARY: first deployment from feat/deploy
+    branches: [main]
     paths:
       - "backend/**"
       - "deploy/**"
