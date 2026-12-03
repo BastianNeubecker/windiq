@@ -9,6 +9,8 @@
 # Caddy (validate, reload) -> pull -> postgres up -> migrate -> up -d ->
 # wait until api (/readyz) AND worker (liveness file) are healthy -> stability window (both
 # still healthy, no restarts) -> persist tag -> prune.
+# The exported IMAGE_TAG also becomes WINDIQ_RELEASE in api/worker/migrate (see the compose file),
+# so error events, log lines, /healthz and /api/v1/status name the release actually running.
 # If the new release does not pass, the previous tag is started again (same checks) and the
 # script exits non-zero. Images are only pruned after a release passed. Migrations are NOT rolled back: they must stay backward compatible
 # with the previous release (expand/contract).

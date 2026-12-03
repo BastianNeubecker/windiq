@@ -393,6 +393,7 @@ def get_status(request: Request, response: Response, now: NowDep) -> dict[str, A
             "checked_at": now,
             "database": "unavailable",
             "thresholds": _THRESHOLDS,
+            "version": request.app.state.release,
         }
     calc = h.calculation
     newest = h.newest_measurement_at
@@ -417,6 +418,7 @@ def get_status(request: Request, response: Response, now: NowDep) -> dict[str, A
         "stale": h.stale,
         "stale_since": h.stale_since,
         "thresholds": _THRESHOLDS,
+        "version": request.app.state.release,
     }
 
 
@@ -428,9 +430,9 @@ def _run_summary(h: Health) -> dict[str, Any] | None:
 
 
 @ops_router.get("/healthz", response_model=schemas.Liveness, summary="Liveness")
-def healthz() -> dict[str, str]:
-    """The process is up. Does not touch the database."""
-    return {"status": "ok"}
+def healthz(request: Request) -> dict[str, str]:
+    """The process is up. Does not touch the database. Reports the deployed release."""
+    return {"status": "ok", "version": request.app.state.release}
 
 
 @ops_router.get(

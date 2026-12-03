@@ -9,13 +9,18 @@ from typing import Annotated, Any, Literal
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
-__all__ = ["REPO_ROOT", "GapPolicy", "LogLevel", "Settings", "get_settings"]
+__all__ = ["DEV_RELEASE", "REPO_ROOT", "GapPolicy", "LogLevel", "Settings", "get_settings"]
 
 # backend/src/windiq/config.py -> repo root
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
 GapPolicy = Literal["extrapolate", "measured_only"]
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
+
+DEV_RELEASE = "dev"
+"""Release name when ``WINDIQ_RELEASE`` is unset (local runs, tests)."""
+
+_RELEASE_PATTERN = r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$"
 
 
 class Settings(BaseSettings):
@@ -50,6 +55,13 @@ class Settings(BaseSettings):
     sentry_dsn: SecretStr | None = None
     cors_origins: Annotated[list[str], NoDecode] = Field(default_factory=list)
     log_level: LogLevel = "INFO"
+    # Deployed image tag (git SHA), injected by docker-compose.prod.yml from IMAGE_TAG. Tags
+    # error events and log lines and is reported by /healthz and /api/v1/status.
+    release: str = Field(
+        default=DEV_RELEASE,
+        validation_alias="windiq_release",
+        pattern=_RELEASE_PATTERN,
+    )
 
     @field_validator("windiq_api_base_url")
     @classmethod
@@ -67,6 +79,13 @@ class Settings(BaseSettings):
     @classmethod
     def _upper_level(cls, value: Any) -> Any:
         return value.upper() if isinstance(value, str) else value
+
+    @field_validator("release", mode="before")
+    @classmethod
+    def _default_release(cls, value: Any) -> Any:
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return DEV_RELEASE
+        return value.strip() if isinstance(value, str) else value
 
     @field_validator("heartbeat_url", "sentry_dsn", mode="before")
     @classmethod

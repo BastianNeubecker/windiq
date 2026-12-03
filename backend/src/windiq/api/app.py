@@ -53,7 +53,9 @@ def create_app(
     """Build the app. ``engine`` and ``clock`` are injectable for tests."""
     settings = settings or get_settings()
     if configure_logs:
-        configure_logging(settings.log_level, secrets=settings.secret_values())
+        configure_logging(
+            settings.log_level, secrets=settings.secret_values(), release=settings.release
+        )
     init_sentry(settings, "api")
 
     app = FastAPI(
@@ -68,6 +70,7 @@ def create_app(
     app.state.engine = engine or make_engine(settings.database_url.get_secret_value())
     app.state.session_factory = make_session_factory(app.state.engine)
     app.state.clock = clock
+    app.state.release = settings.release
 
     app.add_middleware(GZipMiddleware, minimum_size=GZIP_MIN_BYTES)
 

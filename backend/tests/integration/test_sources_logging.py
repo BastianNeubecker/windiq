@@ -136,3 +136,13 @@ def test_configured_secrets_survive_many_token_rotations(log_stream: io.StringIO
     assert event["newest"] == REDACTED
     # Rotated-out tokens have long expired; only a bounded number are remembered.
     assert event["oldest"] == "access-token-00000-abcdef"
+
+
+def test_release_is_bound_on_every_line(log_stream: io.StringIO) -> None:
+    release = "3f2c1d0e9b8a7f6e5d4c3b2a1f0e9d8c7b6a5f4e"
+    configure_logging("INFO", stream=log_stream, release=release)
+    structlog.get_logger("test").info("from_structlog")
+    logging.getLogger("uvicorn.error").warning("from stdlib")
+    lines = [json.loads(line) for line in log_stream.getvalue().splitlines()]
+    assert [line["event"] for line in lines] == ["from_structlog", "from stdlib"]
+    assert all(line["release"] == release for line in lines)

@@ -92,7 +92,13 @@ docker compose ps
 4. Broken after a deploy: roll back with `./deploy.sh <previous-sha>` (see `deploy/README.md`).
 
 **New error in error tracking**: open the event in Better Stack; the `component` tag says
-`api` or `worker`. Events carry no request bodies or user data.
+`api` or `worker`, and `release` is the git SHA of the image that raised it. Events carry no
+request bodies or user data.
+
+**Which release is running?** `curl -s https://windiq.neubecker.dev/healthz` (or the `version`
+field of `/api/v1/status`) returns the full git SHA. Every log line carries the same value as
+`release`. `deploy.sh` passes the image tag as `WINDIQ_RELEASE` into api, worker and migrate;
+locally it defaults to `dev`.
 
 ## Configuration
 
@@ -109,9 +115,6 @@ reuses the `IMAGE_TAG` already in `.env`, so the running image does not change.
 
 ## Not set up (yet)
 
-- **Release tagging of error events.** `init_sentry` does not pass `release`; events cannot be
-  matched to a deploy. Fix: pass `release=os.environ.get("IMAGE_TAG")` (the compose file
-  already injects it via `env_file`).
 - **Log shipping.** Logs stay in Docker's json-file driver (10 MB x 3 per container). Shipping
   them to Better Stack Telemetry would need a collector (Vector) with access to the Docker
   socket or `/var/lib/docker/containers`, which is root-equivalent and would also read the

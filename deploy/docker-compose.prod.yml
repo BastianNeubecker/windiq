@@ -20,9 +20,16 @@ x-logging: &logging
     max-size: "10m"
     max-file: "3"
 
+# Release name (the git SHA of the image) for error events, log lines, /healthz and /status.
+# Interpolated from IMAGE_TAG, which deploy.sh exports before every `up` (also on rollback), so
+# it always names the image actually running, unlike the IMAGE_TAG line in .env.
+x-release-env: &release-env
+  WINDIQ_RELEASE: ${IMAGE_TAG:?IMAGE_TAG is not set (run deploy.sh)}
+
 x-backend: &backend
   image: ghcr.io/bastianneubecker/windiq-backend:${IMAGE_TAG:?IMAGE_TAG is not set (run deploy.sh)}
   env_file: .env
+  environment: *release-env
   restart: unless-stopped
   logging: *logging
   read_only: true
@@ -71,6 +78,7 @@ services:
     <<: *backend
     command: ["uvicorn", "windiq.api.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
     environment:
+      <<: *release-env  # a service-level `environment` replaces the one from x-backend
       # Trust X-Forwarded-For only from Caddy's fixed address on windiq_edge (no host port; the
       # edge network holds nothing but Caddy and WindIQ). Caddy overwrites it with the client IP.
       FORWARDED_ALLOW_IPS: "172.31.250.2"
