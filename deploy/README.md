@@ -1,0 +1,115 @@
+# Production deployment
+
+WindIQ runs at **https://windiq.neubecker.dev** on a shared Hetzner host (Ubuntu, 4 GB RAM) that
+also serves other production sites. Everything for WindIQ lives in `/opt/windiq`.
+
+## Architecture
+
+```
+Internet ──443──> Caddy (neubecker-web-caddy-1, /opt/neubecker-web, shared, automatic TLS)
+                    │  docker network neubecker-web_default
+                    ├─ /api/*, /healthz, /readyz, /docs, /openapi.json ─> windiq-api:8000
+                    └─ everything else ─> 503 "Frontend folgt" (later: windiq-web:3000)
+
+/opt/windiq (compose project "windiq", network windiq_internal)
+  postgres  postgres:17-alpine, volume windiq_pgdata, no host port        256 MB
+  migrate   alembic upgrade head (one-shot, before every rollout)          256 MB
+  api       uvicorn, healthcheck on /readyz                                256 MB
+  worker    python -m windiq.worker (sync every 300 s)                     256 MB
+```
+
+- One image `ghcr.io/bastianneubecker/windiq-backend:<git sha>` (plus `main`) for api, worker
+  and migrate. Containers run read-only, non-root, all capabilities dropped; logs are
+  json-file, 3 x 10 MB per container.
+- `.github/workflows/deploy.yml` (push to `main` touching `backend/**`, `deploy/**` or the
+  workflow, or manual dispatch): build and push → deploy (joins the tailnet as `tag:ci`,
+  SSH to `deploy@100.100.101.1`, copies `docker-compose.prod.yml`, `deploy.sh`,
+  `backup.sh`, runs `deploy.sh <sha>`) → smoke test of `/readyz` and `/api/v1/status`.
+  Runs are serialised (concurrency group `production`, never cancelled).
+- `deploy.sh`: pull → postgres up → migrate → `up -d` → wait up to 90 s for api `healthy`.
+  On failure it starts the previous tag again and fails the job. Keeps the newest 3 images.
+- Frontend slot: the commented `web` service in `docker-compose.prod.yml` and the fallback
+  `handle` in `Caddyfile.windiq`.
+
+## Secrets
+
+| Where | Name | Purpose |
+|---|---|---|
+| GitHub repo secrets | `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_SECRET` | Tailscale OAuth client (tag `tag:ci`, ACL → 100.100.101.1:22) |
+| | `DEPLOY_SSH_KEY` | ed25519 key for `deploy`; `authorized_keys` entry is `from="100.64.0.0/10",restrict` |
+| | `DEPLOY_KNOWN_HOSTS` | host keys of 100.100.101.1 |
+| | `GITHUB_TOKEN` (automatic) | push to GHCR; the deploy job pipes it to `docker login --password-stdin` on the server and logs out afterwards |
+| Server | `/opt/windiq/.env` (owner deploy, 600) | `WINDIQ_*` API credentials, `POSTGRES_*`, `DATABASE_URL`, `GAP_POLICY`, `CORS_ORIGINS`, `LOG_LEVEL`, `HEARTBEAT_URL`, `SENTRY_DSN`; plus `COMPOSE_FILE`/`COMPOSE_PROJECT_NAME` and `IMAGE_TAG` (written by `deploy.sh`) |
+
+Never commit or print these values. To change one: edit `/opt/windiq/.env` as `deploy`, then
+`docker compose up -d` in `/opt/windiq`.
+
+## Operating (on the server)
+
+```bash
+ssh neubecker-web            # admin access via Tailscale
+sudo -iu deploy && cd /opt/windiq
+docker compose ps            # .env sets COMPOSE_FILE and IMAGE_TAG, no flags needed
+```
+
+**Deploy**: merge to `main`, or `gh workflow run deploy.yml` (Actions → Deploy → Run workflow).
+
+**Rollback** to any image still on the host (`docker image ls ghcr.io/bastianneubecker/windiq-backend`)
+or in GHCR (needs `docker login ghcr.io` first while the package is private):
+
+```bash
+./deploy.sh <older-git-sha>
+```
+
+Migrations are not rolled back, so schema changes must stay compatible with the previous
+release (expand first, drop later).
+
+**Logs**
+
+```bash
+docker compose logs -f --tail 100 worker     # JSON lines; look for cycle_finished / cycle_failed
+docker compose logs -f --tail 100 api
+docker logs --tail 50 neubecker-web-caddy-1  # access log of the proxy (all sites)
+```
+
+Health: `curl https://windiq.neubecker.dev/readyz` and `/api/v1/status` (`ok|degraded|down`
+with reasons).
+
+## Backups
+
+`backup.sh` runs daily at 03:45 UTC from the `deploy` crontab (marker `# windiq-db-backup`):
+`pg_dump` custom format, gzipped, to `/opt/windiq/backups/windiq-<UTC>.dump.gz`, integrity-checked, kept 7 days. Log: `/opt/windiq/backups/backup.log`. Backups stay on the
+same host; copy them off-site if the data ever matters beyond what a resync recreates.
+
+Restore (stops writers, replaces the database contents):
+
+```bash
+cd /opt/windiq
+docker compose stop api worker
+gunzip -c backups/windiq-<stamp>.dump.gz | docker compose exec -T postgres \
+  sh -c 'pg_restore --clean --if-exists --no-owner -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+docker compose start api worker
+```
+
+All data comes from the upstream API, so an empty database also recovers by itself: the worker
+does a full sync on start.
+
+## Caddy
+
+`Caddyfile.windiq` is a site block for the shared Caddy in `/opt/neubecker-web` (owned by
+another project, which runs other production sites). It sits between `# >>> windiq` and
+`# <<< windiq` at the end of `/opt/neubecker-web/Caddyfile`. To change it (as root):
+
+```bash
+cd /opt/neubecker-web
+cp -p Caddyfile Caddyfile.bak-$(date -u +%Y%m%d%H%M%S)
+# build the candidate: old file without the windiq section + new snippet
+awk '/^# >>> windiq/{s=1} !s{print} /^# <<< windiq/{s=0}' Caddyfile > /root/Caddyfile.new
+cat /path/to/Caddyfile.windiq >> /root/Caddyfile.new
+docker exec -i neubecker-web-caddy-1 sh -c 'cat > /tmp/c && caddy validate --config /tmp/c --adapter caddyfile' < /root/Caddyfile.new
+cat /root/Caddyfile.new > Caddyfile   # write IN PLACE: the file is a single-file bind mount
+docker exec neubecker-web-caddy-1 caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+```
+
+Never restart the Caddy container or replace the file with `mv` (the container would keep
+seeing the old inode).

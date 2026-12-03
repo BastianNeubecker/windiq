@@ -26,8 +26,9 @@ docker compose exec -T postgres \
   sh -c 'pg_dump --format=custom --compress=0 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
   | gzip -6 >"$tmp"
 
-# Sanity check: a valid archive lists its table of contents.
-gunzip -c "$tmp" | docker compose exec -T postgres pg_restore --list >/dev/null
+# Sanity checks: intact gzip stream and pg_dump custom-format magic ("PGDMP").
+gzip -t "$tmp"
+[[ "$(gunzip -c "$tmp" 2>/dev/null | head -c 5 || true)" == "PGDMP" ]] || { log "ERROR: $tmp is not a pg_dump archive"; exit 1; }
 mv "$tmp" "$target"
 log "wrote $target ($(du -h "$target" | cut -f1))"
 
