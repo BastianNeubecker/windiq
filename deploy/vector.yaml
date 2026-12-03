@@ -1,0 +1,80 @@
+# Vector: ships the logs of the WindIQ containers (api, worker, migrate, postgres) to Better Stack.
+# Copied to /opt/windiq by .github/workflows/deploy.yml; see docs/operations.md ("Logs").
+#
+# Input: Docker's fluentd logging driver of those containers only (no Docker socket, no access to
+# other stacks' logs). Output: Better Stack HTTP ingestion. Shipping is best effort: a bounded
+# memory buffer drops new events when Better Stack is unreachable, so it never pushes back on the
+# containers (they log with fluentd-async and keep a local copy for `docker logs`).
+data_dir: /var/lib/vector
+
+sources:
+  docker:
+    type: fluent
+    address: 0.0.0.0:24224  # published on the host as 127.0.0.1:24224 only
+
+transforms:
+  windiq:
+    type: remap
+    inputs: [docker]
+    # The driver sends: log (the line), container_name ("/windiq-api-1"), container_id,
+    # source (stdout|stderr), the compose service label and the record tag. structlog lines
+    # are JSON objects (already redacted by the app); their fields become top-level fields.
+    source: |
+      raw = string(.log) ?? string(.message) ?? ""
+      del(.log)
+      .message = raw
+      .container_name = replace(string(.container_name) ?? "", r'^/', "")
+      # Compose service (api, worker, migrate, postgres), forwarded by the driver's `labels` option.
+      .service = string(del(."com.docker.compose.service")) ?? "unknown"
+      .env = "production"
+
+      structured, err = parse_json(raw)
+      if err == null && is_object(structured) {
+        obj = object!(structured)
+        # Never let a line overwrite the fields set by the driver or above.
+        obj = remove!(obj, ["service"])
+        obj = remove!(obj, ["env"])
+        obj = remove!(obj, ["source"])
+        obj = remove!(obj, ["container_name"])
+        obj = remove!(obj, ["container_id"])
+        . = merge(., obj)
+        if is_string(.event) {
+          .message = del(.event)
+        }
+      }
+      # structlog's own timestamp when present, else the time Vector received the line.
+      .dt = del(.timestamp)
+      # Noise: the record tag, the source type and `host` (the Docker gateway address).
+      del(.tag)
+      del(.source_type)
+      del(.host)
+
+sinks:
+  better_stack:
+    type: http
+    inputs: [windiq]
+    uri: "https://${BETTERSTACK_LOGS_HOST}/"
+    method: post
+    encoding:
+      codec: json
+    compression: gzip
+    auth:
+      strategy: bearer
+      token: "${BETTERSTACK_LOGS_TOKEN}"
+    healthcheck:
+      enabled: false  # do not block startup or crash when Better Stack is unreachable
+    # Sized for a 64 MB container: small batches, at most 2 requests in flight, and a bounded
+    # memory buffer that drops new events when full (Better Stack down or slow) instead of
+    # applying backpressure. A batch is retried for at most a minute, then dropped.
+    batch:
+      max_bytes: 262144
+      timeout_secs: 5
+    request:
+      concurrency: 2
+      timeout_secs: 30
+      retry_attempts: 5
+      retry_max_duration_secs: 60
+    buffer:
+      type: memory
+      max_events: 1000
+      when_full: drop_newest

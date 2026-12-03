@@ -14,11 +14,23 @@
 #               X-Forwarded-For.
 name: windiq
 
+# Logs: Docker's fluentd driver sends every line to the `vector` service below (published on
+# 127.0.0.1 only), which ships them to Better Stack. Dual logging keeps a local copy, so
+# `docker logs` / `docker compose logs` still work (cache-* options: same 3 x 10 MB budget as
+# the former json-file setup). fluentd-async: containers start and keep running when Vector is
+# down; lines that do not fit the in-memory buffer are dropped for shipping, never blocked.
+# `labels` forwards only the compose service name (no env, no other labels); Vector maps it to
+# `service`.
 x-logging: &logging
-  driver: json-file
+  driver: fluentd
   options:
-    max-size: "10m"
-    max-file: "3"
+    fluentd-address: "127.0.0.1:24224"
+    fluentd-async: "true"
+    fluentd-buffer-limit: "8192"
+    tag: "windiq.{{.Name}}"
+    labels: "com.docker.compose.service"
+    cache-max-size: "10m"
+    cache-max-file: "3"
 
 # Release name (the git SHA of the image) for error events, log lines, /healthz and /status.
 # Interpolated from IMAGE_TAG, which deploy.sh exports before every `up` (also on rollback), so
@@ -115,6 +127,43 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  # Log shipper for the containers above (see deploy/vector.yaml). No Docker socket and no host
+  # log directories: it only receives what the fluentd driver of this stack sends it.
+  vector:
+    image: timberio/vector:0.62.0-distroless-static@sha256:85c478aa4ab29d17f61aa28afe92da7f506a95cae0ec275ba139558e7816e656
+    command: ["--config", "/etc/vector/vector.yaml"]
+    # Only BETTERSTACK_LOGS_HOST/BETTERSTACK_LOGS_TOKEN (vector.env: owner deploy, mode 600, not
+    # in git). Kept out of .env so api/worker/migrate (env_file: .env) never see the token.
+    # Missing file: Vector fails its config and restarts; the app is unaffected (async logging).
+    env_file:
+      - path: vector.env
+        required: false
+    environment:
+      # Vector (0.62) only expands ${VAR} in the config when opted in. Safe here: the
+      # container's environment holds nothing but the two values above.
+      VECTOR_DANGEROUSLY_ALLOW_ENV_VAR_INTERPOLATION: "true"
+      VECTOR_THREADS: "1"  # a few lines per second; keeps memory well below the limit
+    volumes:
+      - ./vector.yaml:/etc/vector/vector.yaml:ro
+    ports:
+      - "127.0.0.1:24224:24224"  # the Docker daemon (host network namespace) connects here
+    user: "65532:65532"
+    read_only: true
+    tmpfs:
+      - /var/lib/vector:uid=65532,gid=65532,mode=0700,size=16m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 64m
+    restart: unless-stopped
+    # Its own output must not loop back into itself.
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+    networks: [shipper]
+
   # Slot for the Next.js frontend (not built yet). When it exists:
   #   web:
   #     image: ghcr.io/bastianneubecker/windiq-web:${IMAGE_TAG}
@@ -131,6 +180,8 @@ volumes:
 
 networks:
   internal:
+  # Vector needs outbound HTTPS only; it shares no network with the app or the database.
+  shipper:
   edge:
     external: true
     name: windiq_edge
