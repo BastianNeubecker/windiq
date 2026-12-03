@@ -1,0 +1,230 @@
+name: Deploy
+
+# Production deploys only ever ship a commit of `main` for which CI succeeded:
+#  - workflow_run: the CI workflow completed successfully for a push to main (this is the normal
+#    path; CI runs on every push to main and its `ci-ok` job always runs, so deploy/**-only
+#    changes deploy too). The run is skipped if main has moved on meanwhile.
+#  - workflow_dispatch: manual redeploy, refused unless dispatched on main and CI succeeded for
+#    the SHA (checked via the API).
+# The `production` environment additionally only accepts the `main` branch.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/bastianneubecker/windiq-backend
+  DEPLOY_HOST: 100.100.101.1
+  DEPLOY_USER: deploy
+  APP_URL: https://windiq.neubecker.dev
+
+jobs:
+  gate:
+    name: Gate (main + green CI)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    outputs:
+      sha: ${{ steps.check.outputs.sha }}
+      deploy: ${{ steps.check.outputs.deploy }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          DISPATCH_SHA: ${{ github.sha }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            if [ "$REF" != "refs/heads/main" ]; then
+              echo "::error::Manual deploys are only allowed from main (got ${REF})."
+              exit 1
+            fi
+            sha="$DISPATCH_SHA"
+            ok="$(gh api "repos/${REPO}/actions/workflows/ci.yml/runs?head_sha=${sha}&branch=main&event=push&status=success&per_page=1" --jq '.total_count')"
+            if [ "${ok:-0}" -lt 1 ]; then
+              echo "::error::No successful CI run (push to main) for ${sha}; refusing to deploy."
+              exit 1
+            fi
+          else
+            sha="$RUN_SHA"
+          fi
+          if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Unexpected SHA '${sha}'."
+            exit 1
+          fi
+          tip="$(gh api "repos/${REPO}/commits/main" --jq '.sha')"
+          if [ "$sha" != "$tip" ]; then
+            echo "::notice::${sha} is no longer the tip of main (${tip}); the newer commit deploys instead."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
+          echo "Deploy candidate: ${sha}" >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: Build & push image
+    needs: gate
+    if: needs.gate.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      tag: ${{ needs.gate.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Tags/labels are set explicitly from the gated SHA: under workflow_run, github.sha is
+      # the default branch head at trigger time, not necessarily the commit CI checked.
+      - id: meta
+        env:
+          SHA: ${{ needs.gate.outputs.sha }}
+          SOURCE: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          {
+            echo "tags<<EOF"
+            echo "${IMAGE}:${SHA}"
+            echo "${IMAGE}:main"
+            echo "EOF"
+            echo "labels<<EOF"
+            echo "org.opencontainers.image.revision=${SHA}"
+            echo "org.opencontainers.image.source=${SOURCE}"
+            echo "org.opencontainers.image.created=$(date -u +%FT%TZ)"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: backend
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,scope=backend,mode=max
+
+  deploy:
+    name: Deploy to production
+    needs: [gate, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    environment:
+      name: production
+      url: https://windiq.neubecker.dev
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          persist-credentials: false
+
+      - name: Connect to Tailscale
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+          ping: ${{ env.DEPLOY_HOST }}
+
+      - name: Configure SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/deploy_key ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<EOF
+          Host prod
+            HostName ${DEPLOY_HOST}
+            User ${DEPLOY_USER}
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            ServerAliveInterval 15
+            ConnectTimeout 20
+          EOF
+
+      - name: Copy compose file and deploy script
+        run: |
+          scp deploy/docker-compose.prod.yml deploy/deploy.sh deploy/backup.sh prod:/opt/windiq/
+          ssh prod 'chmod 750 /opt/windiq/deploy.sh /opt/windiq/backup.sh'
+
+      - name: Pull and roll out
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          # shellcheck disable=SC2029 # GHCR_USER/TAG expand on the runner on purpose
+          # The token travels via stdin only; the registry login is removed again afterwards.
+          printf '%s' "$GHCR_TOKEN" | ssh prod "docker login ghcr.io -u '$GHCR_USER' --password-stdin >/dev/null"
+          set +e
+          # shellcheck disable=SC2029
+          ssh prod "/opt/windiq/deploy.sh '$TAG'"
+          rc=$?
+          set -e
+          ssh prod 'docker logout ghcr.io >/dev/null' || true
+          exit "$rc"
+
+      - name: Remove SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
+
+  smoke:
+    name: Smoke test
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Public endpoints answer
+        run: |
+          check() {
+            local path="$1"
+            for i in $(seq 1 10); do
+              if curl -fsS --max-time 10 "${APP_URL}${path}" -o /tmp/body.json; then
+                echo "OK ${path}: $(head -c 300 /tmp/body.json)"
+                return 0
+              fi
+              echo "retry ${i} for ${path}"
+              sleep 6
+            done
+            echo "::error::${path} did not answer 2xx"
+            return 1
+          }
+          check /readyz
+          check /api/v1/status

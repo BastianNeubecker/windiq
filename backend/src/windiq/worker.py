@@ -9,11 +9,17 @@ failed cycle. SIGTERM/SIGINT stop the loop: HTTP retry/throttle sleeps are inter
 Cycles are serialised across processes with a PostgreSQL advisory lock; a second
 worker skips its cycle while another one holds it. The first cycle of a process is a
 full reconciliation sync, later ones are incremental with a periodic reconciliation.
+
+Liveness for container healthchecks: the loop writes a deadline (epoch seconds) to
+``LIVENESS_FILE`` before every cycle and before every pause; ``python -m windiq.worker
+--check`` exits 0 only while that deadline lies in the future. A crashed, crash-looping
+or hung worker therefore turns unhealthy without touching the database or the network.
 """
 
 from __future__ import annotations
 
 import argparse
+import os
 import signal
 import sys
 import threading
@@ -21,6 +27,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
+from pathlib import Path
 from types import FrameType
 
 import httpx
@@ -41,8 +48,11 @@ from windiq.sources import MeasurementSource, WindIQApiClient
 __all__ = [
     "FAILURE_BACKOFF_BASE_SECONDS",
     "HEARTBEAT_TIMEOUT_SECONDS",
+    "LIVENESS_CYCLE_BUDGET_SECONDS",
+    "LIVENESS_FILE",
     "CycleReport",
     "Heartbeat",
+    "Liveness",
     "ShutdownRequestedError",
     "Worker",
     "interruptible_sleep",
@@ -56,6 +66,16 @@ FAILURE_BACKOFF_BASE_SECONDS = 15.0
 """Pause after the first failed cycle; doubles per further failure up to the interval."""
 
 HEARTBEAT_TIMEOUT_SECONDS = 10.0
+
+LIVENESS_FILE = Path("/tmp/windiq-worker.alive")  # noqa: S108 - tmpfs in the container
+"""Default liveness file; the container's root filesystem is read-only, /tmp is a tmpfs."""
+
+LIVENESS_CYCLE_BUDGET_SECONDS = 1800.0
+"""How long one cycle (a full reconciliation sync included) may take before the worker
+counts as hung."""
+
+LIVENESS_PAUSE_GRACE_SECONDS = 60.0
+"""Slack on top of a pause before a missed tick counts as dead."""
 
 
 class ShutdownRequestedError(RuntimeError):
@@ -113,6 +133,35 @@ class Heartbeat:
         self._client.close()
 
 
+class Liveness:
+    """Deadline file for the container healthcheck (see module docstring)."""
+
+    def __init__(self, path: Path = LIVENESS_FILE, clock: Callable[[], float] = time.time) -> None:
+        self.path = path
+        self._clock = clock
+
+    def beat(self, within_seconds: float) -> None:
+        """Promise the next beat within ``within_seconds``; errors are logged, not raised."""
+        deadline = self._clock() + within_seconds
+        tmp = self.path.with_name(f"{self.path.name}.{os.getpid()}.tmp")
+        try:
+            tmp.write_text(f"{deadline:.3f}\n", encoding="ascii")
+            tmp.replace(self.path)
+        except OSError as exc:
+            _log.warning("liveness_write_failed", error=f"{type(exc).__name__}: {exc}")
+
+    def clear(self) -> None:
+        self.path.unlink(missing_ok=True)
+
+    def check(self) -> bool:
+        """True while the last promised deadline has not passed."""
+        try:
+            deadline = float(self.path.read_text(encoding="ascii").strip())
+        except (OSError, ValueError):
+            return False
+        return self._clock() <= deadline
+
+
 class Worker:
     """Runs ``cycle`` repeatedly until :meth:`stop` is called."""
 
@@ -124,8 +173,10 @@ class Worker:
         heartbeat: Heartbeat | None = None,
         backoff_base_seconds: float = FAILURE_BACKOFF_BASE_SECONDS,
         stop_event: threading.Event | None = None,
+        liveness: Liveness | None = None,
     ) -> None:
         self._cycle = cycle
+        self._liveness = liveness
         self._interval = interval_seconds
         self._heartbeat = heartbeat
         self._backoff_base = backoff_base_seconds
@@ -187,15 +238,25 @@ class Worker:
     def run(self, max_cycles: int | None = None) -> None:
         """Loop until stopped (or ``max_cycles`` reached)."""
         _log.info("worker_started", interval_s=self._interval)
-        while not self._stop.is_set():
-            self.run_once()
-            if max_cycles is not None and self.cycles >= max_cycles:
-                break
-            pause = self.next_pause()
-            if self.consecutive_failures:
-                _log.info("worker_backoff", pause_s=pause)
-            self._stop.wait(pause)
+        try:
+            while not self._stop.is_set():
+                self._beat(LIVENESS_CYCLE_BUDGET_SECONDS)
+                self.run_once()
+                if max_cycles is not None and self.cycles >= max_cycles:
+                    break
+                pause = self.next_pause()
+                if self.consecutive_failures:
+                    _log.info("worker_backoff", pause_s=pause)
+                self._beat(pause + LIVENESS_PAUSE_GRACE_SECONDS)
+                self._stop.wait(pause)
+        finally:
+            if self._liveness:
+                self._liveness.clear()
         _log.info("worker_stopped", cycles=self.cycles)
+
+    def _beat(self, within_seconds: float) -> None:
+        if self._liveness:
+            self._liveness.beat(within_seconds)
 
 
 def make_cycle(
@@ -262,11 +323,21 @@ def _record_calculation(
 def main(argv: list[str] | None = None, settings: Settings | None = None) -> int:
     """Entry point: wire settings, database, source and signals, then loop.
 
-    ``--once`` runs a single cycle and exits non-zero if it failed.
+    ``--once`` runs a single cycle and exits non-zero if it failed. ``--check`` is the
+    container healthcheck: exit 0 while the running worker's liveness deadline holds.
     """
     parser = argparse.ArgumentParser(prog="python -m windiq.worker")
-    parser.add_argument("--once", action="store_true", help="run one cycle and exit")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--once", action="store_true", help="run one cycle and exit")
+    mode.add_argument(
+        "--check", action="store_true", help="healthcheck: is the running worker alive?"
+    )
+    parser.add_argument("--liveness-file", type=Path, default=LIVENESS_FILE, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
+    liveness = Liveness(args.liveness_file)
+    if args.check:
+        # No settings, logging or database: must stay cheap and independent of upstreams.
+        return 0 if liveness.check() else 1
     settings = settings or get_settings()
     configure_logging(settings.log_level, secrets=settings.secret_values())
     init_sentry(settings, "worker")
@@ -287,6 +358,7 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
             interval_seconds=settings.sync_interval_seconds,
             heartbeat=heartbeat,
             stop_event=stop,
+            liveness=None if args.once else liveness,
         )
 
         def _on_signal(signum: int, _frame: FrameType | None) -> None:
