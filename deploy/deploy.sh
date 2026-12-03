@@ -102,6 +102,15 @@ restore_site() {
   if [[ -f "$SITE_PREV" ]]; then mv -f "$SITE_PREV" "$SITE_FILE"; else rm -f "$SITE_FILE"; fi
 }
 
+# Undo an install that was interrupted (SSH drop, runner cancel, SIGTERM) between putting the new
+# file live and a successful reload, so no unvalidated file stays behind for the shared Caddy.
+# shellcheck disable=SC2329 # invoked via trap
+abort_site_install() {
+  trap - EXIT INT TERM
+  restore_site
+  caddy_cmd reload >/dev/null 2>&1 || true
+}
+
 # Idempotent: install Caddyfile.windiq as $SITE_FILE, validate the whole shared config, reload
 # Caddy gracefully. Nothing happens if the file is already current. On any failure the previous
 # file is restored, so the shared Caddy (which also serves other sites) keeps a valid config.
@@ -118,17 +127,22 @@ install_site() {
     rm -f "$SITE_PREV"
     [[ -f "$SITE_FILE" ]] && cp -p "$SITE_FILE" "$SITE_PREV"
     mv -f "$tmp" "$SITE_FILE" # atomic rename; the directory (not the file) is bind-mounted
+    trap abort_site_install EXIT
+    trap 'abort_site_install; exit 130' INT TERM
     if ! out="$(caddy_cmd validate 2>&1)"; then
+      trap - EXIT INT TERM
       restore_site
       tail -n 5 <<<"$out" >&2
       die "shared Caddy config invalid with the new site block; previous ${SITE_FILE} restored"
     fi
     if ! out="$(caddy_cmd reload 2>&1)"; then
+      trap - EXIT INT TERM
       restore_site
       caddy_cmd reload >/dev/null 2>&1 || true
       tail -n 5 <<<"$out" >&2
       die "caddy reload failed; previous ${SITE_FILE} restored"
     fi
+    trap - EXIT INT TERM
     rm -f "$SITE_PREV"
     log "installed ${SITE_FILE} and reloaded Caddy"
   fi
