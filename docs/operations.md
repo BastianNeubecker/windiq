@@ -47,6 +47,44 @@ after a slow signal that is already debounced:
 absorbed by the worker's retries and never reach `degraded`, so this does not flap. The
 heartbeat covers the case "worker is dead"; this check covers "worker runs but the data is bad".
 
+## Logs
+
+All logs of `api`, `worker`, `migrate` and `postgres` go to Better Stack Telemetry, source
+**`windiq production`** (id 2870558, platform Vector, region `us`, the only region the account
+offers). Search them in Better Stack → Telemetry → Live tail / Explore. Useful fields: `service`
+(`api|worker|migrate|postgres`), `level`, `message` (the structlog `event`, e.g.
+`cycle_finished`), `release` (git SHA of the image, on every backend line),
+`env=production`, `container_name`, `source` (`stdout|stderr`). Fields of structlog's JSON lines
+are top-level; non-JSON lines (Postgres, uvicorn start-up) stay in `message`.
+
+**How**: the four services use Docker's `fluentd` logging driver, which sends each line to a
+small `vector` container of this stack (`deploy/vector.yaml`, published on `127.0.0.1:24224`
+only, 64 MB limit, read-only, non-root, no capabilities). Vector adds `service`/`env`, parses
+JSON and posts batches to Better Stack.
+
+**Why not a host collector**: reading `/var/lib/docker/containers` or the Docker socket is
+root-equivalent and would also see the neubecker-web and tentasy stacks. The logging driver is
+set per container, so Vector receives WindIQ lines only and needs no host access.
+
+**Failure behaviour**: shipping is best effort and never blocks the app. Containers log with
+`fluentd-async`, so they start and run even when Vector is down. Vector keeps at most 1000
+events in memory and drops new ones when Better Stack is unreachable (batches retried for up to
+60 s). Docker's dual logging keeps a local copy (3 x 10 MB per container), so
+`docker compose logs` keeps working and is the fallback for gaps.
+
+**Retention**: free plan, 3 GB ingest per month, kept for **3 days**. Current volume is a few
+MB per day. Use `docker compose logs` on the server for anything older.
+
+**Credentials**: `/opt/windiq/vector.env` (owner `deploy`, mode 600, not in git) holds
+`BETTERSTACK_LOGS_TOKEN` and `BETTERSTACK_LOGS_HOST`. It is a separate file on purpose:
+`.env` is the `env_file` of api/worker/migrate, so a token there would reach the app's
+environment. Rotate: create a new token for the source in Better Stack, edit the file as
+`deploy`, then `docker compose up -d --force-recreate vector`.
+
+**Check shipping**: `docker compose ps vector` (running), `docker compose logs --tail 50 vector`
+(sink errors appear as `HTTP error` / `Retrying`; the occasional single retry is a dropped
+keep-alive connection and harmless).
+
 ## Where alerts go
 
 All three checks send **e-mail** to the on-call person of the Better Stack team (the account
@@ -115,8 +153,4 @@ reuses the `IMAGE_TAG` already in `.env`, so the running image does not change.
 
 ## Not set up (yet)
 
-- **Log shipping.** Logs stay in Docker's json-file driver (10 MB x 3 per container). Shipping
-  them to Better Stack Telemetry would need a collector (Vector) with access to the Docker
-  socket or `/var/lib/docker/containers`, which is root-equivalent and would also read the
-  other stacks on the host. Not worth it for this size; revisit with a dedicated host.
 - **Certificate and domain expiry alerts**: paid plan only.
