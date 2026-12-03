@@ -6,7 +6,8 @@
 #   internal  - private to this stack (postgres is ONLY here, no host ports anywhere)
 #   edge      - external network `windiq_edge` (172.31.250.0/28) shared ONLY with the Caddy
 #               container of /opt/neubecker-web. Caddy sits at the fixed address 172.31.250.2;
-#               deploy.sh creates the network and (re)connects Caddy idempotently on every deploy.
+#               the neubecker-web compose file declares that address, and deploy.sh creates the
+#               network and (re)connects Caddy idempotently on every deploy as a safety net.
 #               Services that Caddy must reach join it under a stable alias (windiq-api, later
 #               windiq-web). WindIQ deliberately stays OFF the shared neubecker-web_default
 #               network, so containers of other stacks can neither reach the API nor spoof

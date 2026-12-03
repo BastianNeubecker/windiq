@@ -23,11 +23,12 @@ Internet ──443──> Caddy (neubecker-web-caddy-1, /opt/neubecker-web, shar
   WindIQ is *not* on `neubecker-web_default`, so containers of other stacks cannot reach the
   API or forge `X-Forwarded-For`; uvicorn trusts forwarded headers only from Caddy's fixed
   address `172.31.250.2` (`FORWARDED_ALLOW_IPS`). The Caddy container belongs to the
-  neubecker-web compose project, so its attachment is runtime state: `docker network connect`
-  survives restarts of the container but **not a recreate** (e.g. `docker compose up` after
-  an image or config change in `/opt/neubecker-web`). `deploy.sh` re-attaches Caddy
-  idempotently on every deploy; after a Caddy recreate run `./deploy.sh --edge-only` as
-  `deploy` (until then windiq.neubecker.dev answers 502, other sites are unaffected).
+  neubecker-web compose project, whose `compose.yaml` declares `windiq_edge` as an external
+  network with `ipv4_address: 172.31.250.2`, so the attachment survives a recreate there. The
+  network itself is ours: it must exist before neubecker-web's `docker compose up` (otherwise
+  Caddy does not start). On a fresh host: `./deploy.sh --edge-only` as `deploy` creates it and
+  then stops with "Caddy container not found" (expected), start neubecker-web, run it again.
+  `deploy.sh` still re-attaches Caddy idempotently on every deploy as a safety net.
 
 - One image `ghcr.io/bastianneubecker/windiq-backend:<git sha>` (plus `main`) for api, worker
   and migrate. Containers run read-only, non-root, all capabilities dropped; logs are
@@ -38,10 +39,11 @@ Internet ──443──> Caddy (neubecker-web-caddy-1, /opt/neubecker-web, shar
   dispatch on `main`, which first checks via the API that CI succeeded for the SHA. The
   `production` environment additionally only accepts deployments from `main`. Then: build
   and push the image for that SHA → deploy (joins the tailnet as `tag:ci`,
-  SSH to `deploy@100.100.101.1`, copies `docker-compose.prod.yml`, `deploy.sh`,
-  `backup.sh`, runs `deploy.sh <sha>`) → smoke test of `/readyz` and `/api/v1/status`.
+  SSH to `deploy@100.100.101.1`, copies `docker-compose.prod.yml`, `Caddyfile.windiq`,
+  `deploy.sh`, `backup.sh`, runs `deploy.sh <sha>`) → smoke test of `/readyz` and `/api/v1/status`.
   Runs are serialised (concurrency group `production`, never cancelled).
-- `deploy.sh`: ensure `windiq_edge` + Caddy attachment → pull → postgres up → migrate →
+- `deploy.sh`: ensure `windiq_edge` + Caddy attachment → install the Caddy site block (see
+  "Caddy") → pull → postgres up → migrate →
   `up -d` → wait up to 90 s until **api and worker** are `healthy`, then 20 s more in which
   neither may turn unhealthy or restart. On failure it starts the previous tag again (same
   checks) and fails the job. Images are pruned (newest 3 kept) only after a release passed.
@@ -117,20 +119,20 @@ does a full sync on start.
 
 ## Caddy
 
-`Caddyfile.windiq` is a site block for the shared Caddy in `/opt/neubecker-web` (owned by
-another project, which runs other production sites). It sits between `# >>> windiq` and
-`# <<< windiq` at the end of `/opt/neubecker-web/Caddyfile`. To change it (as root):
+`Caddyfile.windiq` is the site block for the shared Caddy in `/opt/neubecker-web` (owned by
+the public_presence repo, which also serves other production sites). That Caddyfile ends with
+`import /etc/caddy/sites/*.caddy`; `/opt/neubecker-web/sites` (`root:deploy`, mode `2775`) is
+mounted read-only there and holds one file per project. `deploy.sh` (also in `--edge-only`
+mode) installs ours as `sites/windiq.caddy`:
 
-```bash
-cd /opt/neubecker-web
-cp -p Caddyfile Caddyfile.bak-$(date -u +%Y%m%d%H%M%S)
-# build the candidate: old file without the windiq section + new snippet
-awk '/^# >>> windiq/{s=1} !s{print} /^# <<< windiq/{s=0}' Caddyfile > /root/Caddyfile.new
-cat /path/to/Caddyfile.windiq >> /root/Caddyfile.new
-docker exec -i neubecker-web-caddy-1 sh -c 'cat > /tmp/c && caddy validate --config /tmp/c --adapter caddyfile' < /root/Caddyfile.new
-cat /root/Caddyfile.new > Caddyfile   # write IN PLACE: the file is a single-file bind mount
-docker exec neubecker-web-caddy-1 caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
-```
+1. skip if the file is already identical (no reload, so open connections of other sites stay);
+2. back up the current file, write the new one atomically (temp file + rename);
+3. `caddy validate` of the whole shared config inside `neubecker-web-caddy-1`;
+4. `caddy reload` (graceful);
+5. on failure of 3 or 4: restore the previous file (reload again) and fail the deploy;
+6. check that the container actually sees the file (catches a Caddy without the `sites` mount).
 
-Never restart the Caddy container or replace the file with `mv` (the container would keep
-seeing the old inode).
+`deploy` may write only in `sites/`; it never touches the neubecker-web `Caddyfile`, the
+compose file or other projects' files there (e.g. `tentasy.caddy`). To change the block,
+edit `deploy/Caddyfile.windiq` and deploy; do not edit it on the server. Manual install after a
+change in `/opt/windiq/Caddyfile.windiq`: `./deploy.sh --edge-only` as `deploy`.

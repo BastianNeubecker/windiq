@@ -2,10 +2,11 @@
 # Deploy (or redeploy) the WindIQ backend on the production host.
 #
 #   Usage: deploy.sh <image-tag>        e.g. deploy.sh 3f2c1d0...   (git SHA pushed to GHCR)
-#          deploy.sh --edge-only        only (re)create windiq_edge and reattach Caddy
+#          deploy.sh --edge-only        only ensure windiq_edge + Caddy attachment and the site file
 #
-# Runs as user `deploy` in /opt/windiq (expects docker-compose.prod.yml and .env there).
-# Steps: ensure edge network + Caddy attached -> pull -> postgres up -> migrate -> up -d ->
+# Runs as user `deploy` in /opt/windiq (expects docker-compose.prod.yml, Caddyfile.windiq and .env
+# there). Steps: ensure edge network + Caddy attached -> install site block into the shared
+# Caddy (validate, reload) -> pull -> postgres up -> migrate -> up -d ->
 # wait until api (/readyz) AND worker (liveness file) are healthy -> stability window (both
 # still healthy, no restarts) -> persist tag -> prune.
 # If the new release does not pass, the previous tag is started again (same checks) and the
@@ -29,6 +30,15 @@ readonly EDGE_GATEWAY=172.31.250.1
 readonly CADDY_CONTAINER="${CADDY_CONTAINER:-neubecker-web-caddy-1}"
 readonly CADDY_EDGE_IP=172.31.250.2
 
+# Our site block in the shared Caddy: /opt/neubecker-web/sites (root:deploy, 2775) is mounted
+# read-only at /etc/caddy/sites and imported by the Caddyfile of /opt/neubecker-web. We only ever
+# write windiq.caddy there; the other files belong to other projects.
+readonly SITE_SRC="$APP_DIR/Caddyfile.windiq"
+readonly SITES_DIR="${SITES_DIR:-/opt/neubecker-web/sites}"
+readonly SITE_FILE="$SITES_DIR/windiq.caddy"
+readonly SITE_PREV="$SITES_DIR/.windiq.caddy.prev"
+readonly CADDY_CONFIG=/etc/caddy/Caddyfile
+
 log() { printf '%s deploy: %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 die() { log "ERROR: $*"; exit 1; }
 
@@ -37,7 +47,7 @@ NEW_TAG="$1"
 [[ "$NEW_TAG" == "--edge-only" || "$NEW_TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] || die "invalid image tag: $NEW_TAG"
 
 cd "$APP_DIR"
-[[ -f docker-compose.prod.yml && -f .env ]] || die "missing docker-compose.prod.yml or .env in $APP_DIR"
+[[ -f docker-compose.prod.yml && -f .env && -f "$SITE_SRC" ]] || die "missing docker-compose.prod.yml, Caddyfile.windiq or .env in $APP_DIR"
 
 # One deploy at a time (CI concurrency already serialises, this also covers manual runs).
 exec 9>"$APP_DIR/.deploy.lock"
@@ -81,6 +91,50 @@ ensure_edge() {
   fi
   docker network connect --ip "$CADDY_EDGE_IP" "$EDGE_NETWORK" "$CADDY_CONTAINER"
   log "connected ${CADDY_CONTAINER} to ${EDGE_NETWORK} at ${CADDY_EDGE_IP}"
+}
+
+caddy_cmd() {
+  docker exec "$CADDY_CONTAINER" caddy "$1" --config "$CADDY_CONFIG" --adapter caddyfile </dev/null
+}
+
+# Put the previous site file back (or remove ours if there was none).
+restore_site() {
+  if [[ -f "$SITE_PREV" ]]; then mv -f "$SITE_PREV" "$SITE_FILE"; else rm -f "$SITE_FILE"; fi
+}
+
+# Idempotent: install Caddyfile.windiq as $SITE_FILE, validate the whole shared config, reload
+# Caddy gracefully. Nothing happens if the file is already current. On any failure the previous
+# file is restored, so the shared Caddy (which also serves other sites) keeps a valid config.
+install_site() {
+  [[ -d "$SITES_DIR" && -w "$SITES_DIR" ]] || die "${SITES_DIR} missing or not writable for $(id -un)"
+  if cmp -s "$SITE_SRC" "$SITE_FILE"; then
+    log "site block unchanged"
+  else
+    local tmp out
+    # Hidden name without the .caddy suffix: never matched by the import glob.
+    tmp="$(mktemp "$SITES_DIR/.windiq.caddy.XXXXXX")"
+    cat "$SITE_SRC" >"$tmp"
+    chmod 644 "$tmp"
+    rm -f "$SITE_PREV"
+    [[ -f "$SITE_FILE" ]] && cp -p "$SITE_FILE" "$SITE_PREV"
+    mv -f "$tmp" "$SITE_FILE" # atomic rename; the directory (not the file) is bind-mounted
+    if ! out="$(caddy_cmd validate 2>&1)"; then
+      restore_site
+      tail -n 5 <<<"$out" >&2
+      die "shared Caddy config invalid with the new site block; previous ${SITE_FILE} restored"
+    fi
+    if ! out="$(caddy_cmd reload 2>&1)"; then
+      restore_site
+      caddy_cmd reload >/dev/null 2>&1 || true
+      tail -n 5 <<<"$out" >&2
+      die "caddy reload failed; previous ${SITE_FILE} restored"
+    fi
+    rm -f "$SITE_PREV"
+    log "installed ${SITE_FILE} and reloaded Caddy"
+  fi
+  # Guards against a Caddy container that does not mount the sites directory (old compose file).
+  docker exec "$CADDY_CONTAINER" cat "/etc/caddy/sites/windiq.caddy" </dev/null 2>/dev/null | cmp -s - "$SITE_FILE" \
+    || die "${CADDY_CONTAINER} does not see ${SITE_FILE} at /etc/caddy/sites (is ./sites mounted in /opt/neubecker-web/compose.yaml?)"
 }
 
 # Prints "<health or state> <restart count>" for a service, or "missing 0".
@@ -154,8 +208,9 @@ prune_images() {
 }
 
 ensure_edge
+install_site
 if [[ "$NEW_TAG" == "--edge-only" ]]; then
-  log "edge network ensured, nothing else to do"
+  log "edge network and site block ensured, nothing else to do"
   exit 0
 fi
 
