@@ -137,7 +137,9 @@ jobs:
             --junitxml=junit.xml
           rc=$?
           set -e
-          if [ "$rc" -eq 5 ]; then
+          # Exit code 5 ("no tests collected") is only acceptable while no test
+          # files exist at all; once tests exist it signals a broken config.
+          if [ "$rc" -eq 5 ] && [ -z "$(find tests -name 'test_*.py' -print -quit)" ]; then
             echo "::notice::No tests collected (backend scaffold only)."
             echo "No tests collected yet." >> "$GITHUB_STEP_SUMMARY"
             exit 0
