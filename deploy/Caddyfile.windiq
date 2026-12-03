@@ -1,7 +1,7 @@
-# >>> windiq - from deploy/Caddyfile.windiq in the windiq repo; replace as a whole
 # Site block for windiq.neubecker.dev in the SHARED Caddy of /opt/neubecker-web
-# (container neubecker-web-caddy-1, file /opt/neubecker-web/Caddyfile). Install between the
-# ">>> windiq" / "<<< windiq" marker lines; steps in deploy/README.md ("Caddy").
+# (container neubecker-web-caddy-1). deploy.sh installs this file as
+# /opt/neubecker-web/sites/windiq.caddy, which that Caddyfile pulls in via
+# `import /etc/caddy/sites/*.caddy`; see deploy/README.md ("Caddy"). Do not edit on the server.
 #
 # - No global options here: they belong to the neubecker-web project.
 # - Upstreams are reached over the dedicated docker network windiq_edge (only Caddy, fixed at
@@ -64,4 +64,3 @@ windiq.neubecker.dev {
 		format json
 	}
 }
-# <<< windiq
