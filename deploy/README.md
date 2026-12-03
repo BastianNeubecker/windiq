@@ -7,7 +7,7 @@ also serves other production sites. Everything for WindIQ lives in `/opt/windiq`
 
 ```
 Internet ──443──> Caddy (neubecker-web-caddy-1, /opt/neubecker-web, shared, automatic TLS)
-                    │  docker network neubecker-web_default
+                    │  docker network windiq_edge (172.31.250.0/28: Caddy at .2 + WindIQ only)
                     ├─ /api/*, /healthz, /readyz, /docs, /openapi.json ─> windiq-api:8000
                     └─ everything else ─> 503 "Frontend folgt" (later: windiq-web:3000)
 
@@ -15,19 +15,40 @@ Internet ──443──> Caddy (neubecker-web-caddy-1, /opt/neubecker-web, shar
   postgres  postgres:17-alpine, volume windiq_pgdata, no host port        256 MB
   migrate   alembic upgrade head (one-shot, before every rollout)          256 MB
   api       uvicorn, healthcheck on /readyz                                256 MB
-  worker    python -m windiq.worker (sync every 300 s)                     256 MB
+  worker    python -m windiq.worker (sync every 300 s), healthcheck --check 256 MB
 ```
+
+- **Edge network**: `windiq_edge` is an external bridge network (subnet `172.31.250.0/28`, gateway `.1`,
+  dynamic range `.8/29`) that only the shared Caddy and WindIQ's public services join.
+  WindIQ is *not* on `neubecker-web_default`, so containers of other stacks cannot reach the
+  API or forge `X-Forwarded-For`; uvicorn trusts forwarded headers only from Caddy's fixed
+  address `172.31.250.2` (`FORWARDED_ALLOW_IPS`). The Caddy container belongs to the
+  neubecker-web compose project, so its attachment is runtime state: `docker network connect`
+  survives restarts of the container but **not a recreate** (e.g. `docker compose up` after
+  an image or config change in `/opt/neubecker-web`). `deploy.sh` re-attaches Caddy
+  idempotently on every deploy; after a Caddy recreate run `./deploy.sh --edge-only` as
+  `deploy` (until then windiq.neubecker.dev answers 502, other sites are unaffected).
 
 - One image `ghcr.io/bastianneubecker/windiq-backend:<git sha>` (plus `main`) for api, worker
   and migrate. Containers run read-only, non-root, all capabilities dropped; logs are
   json-file, 3 x 10 MB per container.
-- `.github/workflows/deploy.yml` (push to `main` touching `backend/**`, `deploy/**` or the
-  workflow, or manual dispatch): build and push → deploy (joins the tailnet as `tag:ci`,
+- `.github/workflows/deploy.yml` runs only for `main` and only after CI passed for that exact
+  commit: triggered by `workflow_run` when the `CI` workflow completes successfully for a push
+  to `main` (skipped if `main` has moved on meanwhile; the newer commit deploys), or by manual
+  dispatch on `main`, which first checks via the API that CI succeeded for the SHA. The
+  `production` environment additionally only accepts deployments from `main`. Then: build
+  and push the image for that SHA → deploy (joins the tailnet as `tag:ci`,
   SSH to `deploy@100.100.101.1`, copies `docker-compose.prod.yml`, `deploy.sh`,
   `backup.sh`, runs `deploy.sh <sha>`) → smoke test of `/readyz` and `/api/v1/status`.
   Runs are serialised (concurrency group `production`, never cancelled).
-- `deploy.sh`: pull → postgres up → migrate → `up -d` → wait up to 90 s for api `healthy`.
-  On failure it starts the previous tag again and fails the job. Keeps the newest 3 images.
+- `deploy.sh`: ensure `windiq_edge` + Caddy attachment → pull → postgres up → migrate →
+  `up -d` → wait up to 90 s until **api and worker** are `healthy`, then 20 s more in which
+  neither may turn unhealthy or restart. On failure it starts the previous tag again (same
+  checks) and fails the job. Images are pruned (newest 3 kept) only after a release passed.
+  Worker health: the loop writes a deadline to `/tmp/windiq-worker.alive` before every cycle
+  (30 min budget) and pause; `python -m windiq.worker --check` fails once it has passed.
+  Note: images built before this check existed have no `--check`, so rolling back to them
+  reports the worker as unhealthy.
 - Frontend slot: the commented `web` service in `docker-compose.prod.yml` and the fallback
   `handle` in `Caddyfile.windiq`.
 

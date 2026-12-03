@@ -4,8 +4,13 @@
 #
 # Networks:
 #   internal  - private to this stack (postgres is ONLY here, no host ports anywhere)
-#   proxy     - the shared Caddy network of /opt/neubecker-web; services that Caddy must reach join
-#               it under a stable alias (windiq-api, later windiq-web)
+#   edge      - external network `windiq_edge` (172.31.250.0/28) shared ONLY with the Caddy
+#               container of /opt/neubecker-web. Caddy sits at the fixed address 172.31.250.2;
+#               deploy.sh creates the network and (re)connects Caddy idempotently on every deploy.
+#               Services that Caddy must reach join it under a stable alias (windiq-api, later
+#               windiq-web). WindIQ deliberately stays OFF the shared neubecker-web_default
+#               network, so containers of other stacks can neither reach the API nor spoof
+#               X-Forwarded-For.
 name: windiq
 
 x-logging: &logging
@@ -65,8 +70,9 @@ services:
     <<: *backend
     command: ["uvicorn", "windiq.api.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
     environment:
-      # Only Caddy can reach the API (no host port); it sets X-Forwarded-For to the client IP.
-      FORWARDED_ALLOW_IPS: "*"
+      # Trust X-Forwarded-For only from Caddy's fixed address on windiq_edge (no host port; the
+      # edge network holds nothing but Caddy and WindIQ). Caddy overwrites it with the client IP.
+      FORWARDED_ALLOW_IPS: "172.31.250.2"
     mem_limit: 256m
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=3).status == 200 else 1)"]
@@ -76,7 +82,7 @@ services:
       start_period: 20s
     networks:
       internal:
-      proxy:
+      edge:
         aliases: [windiq-api]
     depends_on:
       migrate:
@@ -87,8 +93,15 @@ services:
     command: ["python", "-m", "windiq.worker"]
     mem_limit: 256m
     stop_grace_period: 30s  # SIGTERM interrupts retry sleeps; the cycle then exits cleanly
+    # Liveness deadline file written by the loop (tmpfs /tmp); unhealthy if it is not
+    # renewed in time (crash, crash loop or a cycle hung > 30 min). deploy.sh waits for it.
     healthcheck:
-      disable: true
+      test: ["CMD", "python", "-m", "windiq.worker", "--check"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+      start_interval: 2s
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -100,7 +113,7 @@ services:
   #     logging: *logging
   #     mem_limit: 256m
   #     networks:
-  #       proxy:
+  #       edge:
   #         aliases: [windiq-web]
   # and switch the fallback `handle` in deploy/Caddyfile.windiq to `reverse_proxy windiq-web:3000`.
 
@@ -109,6 +122,6 @@ volumes:
 
 networks:
   internal:
-  proxy:
+  edge:
     external: true
-    name: neubecker-web_default
+    name: windiq_edge

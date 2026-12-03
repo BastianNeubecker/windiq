@@ -1,12 +1,17 @@
 name: Deploy
 
+# Production deploys only ever ship a commit of `main` for which CI succeeded:
+#  - workflow_run: the CI workflow completed successfully for a push to main (this is the normal
+#    path; CI runs on every push to main and its `ci-ok` job always runs, so deploy/**-only
+#    changes deploy too). The run is skipped if main has moved on meanwhile.
+#  - workflow_dispatch: manual redeploy, refused unless dispatched on main and CI succeeded for
+#    the SHA (checked via the API).
+# The `production` environment additionally only accepts the `main` branch.
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
-    paths:
-      - "backend/**"
-      - "deploy/**"
-      - ".github/workflows/deploy.yml"
   workflow_dispatch:
 
 permissions:
@@ -23,18 +28,76 @@ env:
   APP_URL: https://windiq.neubecker.dev
 
 jobs:
+  gate:
+    name: Gate (main + green CI)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    outputs:
+      sha: ${{ steps.check.outputs.sha }}
+      deploy: ${{ steps.check.outputs.deploy }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          DISPATCH_SHA: ${{ github.sha }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            if [ "$REF" != "refs/heads/main" ]; then
+              echo "::error::Manual deploys are only allowed from main (got ${REF})."
+              exit 1
+            fi
+            sha="$DISPATCH_SHA"
+            ok="$(gh api "repos/${REPO}/actions/workflows/ci.yml/runs?head_sha=${sha}&branch=main&event=push&status=success&per_page=1" --jq '.total_count')"
+            if [ "${ok:-0}" -lt 1 ]; then
+              echo "::error::No successful CI run (push to main) for ${sha}; refusing to deploy."
+              exit 1
+            fi
+          else
+            sha="$RUN_SHA"
+          fi
+          if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Unexpected SHA '${sha}'."
+            exit 1
+          fi
+          tip="$(gh api "repos/${REPO}/commits/main" --jq '.sha')"
+          if [ "$sha" != "$tip" ]; then
+            echo "::notice::${sha} is no longer the tip of main (${tip}); the newer commit deploys instead."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
+          echo "Deploy candidate: ${sha}" >> "$GITHUB_STEP_SUMMARY"
+
   build:
     name: Build & push image
+    needs: gate
+    if: needs.gate.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
       contents: read
       packages: write
     outputs:
-      tag: ${{ github.sha }}
+      tag: ${{ needs.gate.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.gate.outputs.sha }}
           persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -42,13 +105,24 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # Tags/labels are set explicitly from the gated SHA: under workflow_run, github.sha is
+      # the default branch head at trigger time, not necessarily the commit CI checked.
       - id: meta
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
-        with:
-          images: ${{ env.IMAGE }}
-          tags: |
-            type=sha,format=long,prefix=
-            type=raw,value=main,enable=${{ github.ref == 'refs/heads/main' }}
+        env:
+          SHA: ${{ needs.gate.outputs.sha }}
+          SOURCE: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          {
+            echo "tags<<EOF"
+            echo "${IMAGE}:${SHA}"
+            echo "${IMAGE}:main"
+            echo "EOF"
+            echo "labels<<EOF"
+            echo "org.opencontainers.image.revision=${SHA}"
+            echo "org.opencontainers.image.source=${SOURCE}"
+            echo "org.opencontainers.image.created=$(date -u +%FT%TZ)"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: backend
@@ -62,7 +136,7 @@ jobs:
 
   deploy:
     name: Deploy to production
-    needs: build
+    needs: [gate, build]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -74,6 +148,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.gate.outputs.sha }}
           persist-credentials: false
 
       - name: Connect to Tailscale

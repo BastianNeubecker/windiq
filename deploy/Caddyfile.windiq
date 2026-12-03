@@ -4,10 +4,12 @@
 # ">>> windiq" / "<<< windiq" marker lines; steps in deploy/README.md ("Caddy").
 #
 # - No global options here: they belong to the neubecker-web project.
-# - Upstreams are reached over the docker network neubecker-web_default under fixed aliases:
+# - Upstreams are reached over the dedicated docker network windiq_edge (only Caddy, fixed at
+#   172.31.250.2, and WindIQ are on it; deploy.sh attaches Caddy) under fixed aliases:
 #   windiq-api:8000 (FastAPI) and, once the frontend exists, windiq-web:3000 (Next.js).
 # - TLS is automatic (DNS windiq.neubecker.dev -> this host, 80/443 open).
-# - X-Forwarded-For is overwritten with exactly one value (the client IP); uvicorn trusts it.
+# - X-Forwarded-For is overwritten with exactly one value (the client IP); uvicorn trusts it
+#   only from 172.31.250.2 (FORWARDED_ALLOW_IPS in docker-compose.prod.yml).
 
 windiq.neubecker.dev {
 	encode zstd gzip
