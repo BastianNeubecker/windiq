@@ -159,6 +159,7 @@ def test_revised_value_appends_revision_and_new_snapshot(
     assert after.previous_id == before.id
     assert after.delta_p50 == pytest.approx(after.p50 - before.p50)
     assert after.delta_p90 == pytest.approx(after.p90 - before.p90)
+    assert after.delta_p50 is not None
     assert after.delta_p50 > 0  # higher wind speed, more energy
     assert after.cause_details["revised_hours"] == 1
 
@@ -228,6 +229,7 @@ def test_master_data_change_creates_snapshot(factory: Factory, source: FakeSourc
     first, second = calcs(factory)
     assert second.master_versions["turbine"]["version"] == 50
     assert second.delta_p50 == pytest.approx(second.p50 - first.p50)
+    assert second.delta_p50 is not None
     assert second.delta_p50 < 0
 
 
