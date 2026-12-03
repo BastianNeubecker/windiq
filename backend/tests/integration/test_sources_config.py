@@ -24,6 +24,7 @@ def env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
         "LOG_LEVEL",
         "HEARTBEAT_URL",
         "FULL_RESYNC_INTERVAL_HOURS",
+        "WINDIQ_RELEASE",
     ):
         monkeypatch.delenv(key, raising=False)
     for key, value in REQUIRED.items():
@@ -71,5 +72,20 @@ def test_full_resync_interval(env: pytest.MonkeyPatch) -> None:
     env.setenv("FULL_RESYNC_INTERVAL_HOURS", "6")
     assert Settings(_env_file=None).full_resync_interval_hours == 6
     env.setenv("FULL_RESYNC_INTERVAL_HOURS", "0")
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)
+
+
+def test_release_defaults_to_dev(env: pytest.MonkeyPatch) -> None:
+    assert Settings(_env_file=None).release == "dev"
+    env.setenv("WINDIQ_RELEASE", "")
+    assert Settings(_env_file=None).release == "dev"
+
+
+def test_release_from_environment(env: pytest.MonkeyPatch) -> None:
+    sha = "3f2c1d0e9b8a7f6e5d4c3b2a1f0e9d8c7b6a5f4e"
+    env.setenv("WINDIQ_RELEASE", sha)
+    assert Settings(_env_file=None).release == sha
+    env.setenv("WINDIQ_RELEASE", "bad tag; rm -rf /")
     with pytest.raises(ValidationError):
         Settings(_env_file=None)

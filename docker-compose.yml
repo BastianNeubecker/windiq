@@ -9,6 +9,7 @@ x-backend: &backend
   env_file: .env
   environment:
     DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-windiq}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-windiq}
+    WINDIQ_RELEASE: ${WINDIQ_RELEASE:-dev}
   restart: unless-stopped
 
 services:

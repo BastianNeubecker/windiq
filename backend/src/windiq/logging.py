@@ -113,16 +113,26 @@ def _drop_color_message(_logger: WrappedLogger, _method: str, event_dict: EventD
     return event_dict
 
 
+def _add_release(release: str) -> Processor:
+    def add_release(_logger: WrappedLogger, _method: str, event_dict: EventDict) -> EventDict:
+        event_dict.setdefault("release", release)
+        return event_dict
+
+    return add_release
+
+
 def configure_logging(
     level: str = "INFO",
     *,
     stream: IO[str] | None = None,
     json: bool = True,
     secrets: Iterable[str | None] = (),
+    release: str | None = None,
 ) -> None:
     """Route structlog and stdlib logging to ``stream`` (default stderr) as redacted JSON.
 
     ``secrets`` are registered for value-based redaction (client secret, DSNs, ...).
+    ``release`` (the deployed git SHA) is added to every line when given.
     """
     for secret in secrets:
         register_secret(secret)
@@ -137,6 +147,8 @@ def configure_logging(
         _drop_color_message,
         redact,
     ]
+    if release:
+        shared.append(_add_release(release))
     renderer: Processor = (
         structlog.processors.JSONRenderer() if json else structlog.dev.ConsoleRenderer()
     )

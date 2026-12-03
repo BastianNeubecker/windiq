@@ -339,7 +339,9 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
         # No settings, logging or database: must stay cheap and independent of upstreams.
         return 0 if liveness.check() else 1
     settings = settings or get_settings()
-    configure_logging(settings.log_level, secrets=settings.secret_values())
+    configure_logging(
+        settings.log_level, secrets=settings.secret_values(), release=settings.release
+    )
     init_sentry(settings, "worker")
     engine = make_engine(settings.database_url.get_secret_value(), pool_size=2)
     factory = make_session_factory(engine)

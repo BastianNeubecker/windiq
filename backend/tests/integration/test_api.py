@@ -29,6 +29,7 @@ from windiq.sources import SourceUnavailableError
 pytestmark = pytest.mark.db
 
 T0 = START + timedelta(hours=72)  # one hour after the newest measurement hour (71)
+RELEASE = "3f2c1d0e9b8a7f6e5d4c3b2a1f0e9d8c7b6a5f4e"
 
 
 def settings(database_url: str) -> Settings:
@@ -39,6 +40,7 @@ def settings(database_url: str) -> Settings:
         cors_origins=["http://localhost:3000"],
         heartbeat_url=None,
         sentry_dsn=None,
+        windiq_release=RELEASE,
     )
 
 
@@ -231,6 +233,7 @@ def test_status_ok(factory: sessionmaker[Session], make_client: Callable[..., Te
     assert body["newest_measurement_age_s"] == pytest.approx(3660)
     assert body["calculation_id"] == 1
     assert body["thresholds"]["consecutive_failures_degraded"] == CONSECUTIVE_FAILURES_DEGRADED
+    assert body["version"] == RELEASE
 
 
 def test_status_degraded_on_old_measurements(
@@ -302,13 +305,14 @@ def test_database_down(database_url: str) -> None:
     broken = create_engine("postgresql+psycopg://nobody:x@127.0.0.1:1/none", pool_pre_ping=False)
     app = create_app(settings(database_url), engine=broken, configure_logs=False)
     client = TestClient(app)
-    assert client.get("/healthz").json() == {"status": "ok"}
+    assert client.get("/healthz").json() == {"status": "ok", "version": RELEASE}
     ready = client.get("/readyz")
     assert ready.status_code == 503
     status = client.get("/api/v1/status")
     assert status.status_code == 503
     assert status.json()["status"] == "down"
     assert status.json()["reasons"] == ["database unavailable"]
+    assert status.json()["version"] == RELEASE
     assert client.get("/api/v1/yield").status_code == 503
 
 
@@ -339,6 +343,14 @@ def test_openapi_documents_endpoints(make_client: Callable[..., TestClient]) -> 
         "/readyz",
     ):
         assert path in paths
+
+
+def test_openapi_documents_version(make_client: Callable[..., TestClient]) -> None:
+    schemas = make_client().get("/openapi.json").json()["components"]["schemas"]
+    for name in ("StatusResponse", "Liveness"):
+        version = schemas[name]["properties"]["version"]
+        assert "git commit SHA" in version["description"]
+        assert "version" in schemas[name]["required"]
 
 
 def test_low_coverage_is_flagged_and_degrades_status(

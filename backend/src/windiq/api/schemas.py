@@ -264,6 +264,10 @@ class MeasurementsResponse(_Model):
 
 # --- /status ----------------------------------------------------------------
 
+_VERSION_DESCRIPTION = (
+    "Deployed release: the full git commit SHA of the running image, or `dev` outside production"
+)
+
 
 class RunSummary(_Model):
     id: int
@@ -316,10 +320,12 @@ class StatusResponse(_Model):
     stale: bool = False
     stale_since: datetime | None = None
     thresholds: StatusThresholds
+    version: str = Field(description=_VERSION_DESCRIPTION)
 
 
 class Liveness(_Model):
     status: Literal["ok"] = "ok"
+    version: str = Field(description=_VERSION_DESCRIPTION)
 
 
 class Readiness(_Model):
