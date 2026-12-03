@@ -1,0 +1,114 @@
+# Production stack on the Hetzner host (/opt/windiq). Copied there by .github/workflows/deploy.yml;
+# do not edit on the server. Interpolation values (IMAGE_TAG, POSTGRES_*, COMPOSE_*) come from
+# /opt/windiq/.env, which deploy/deploy.sh keeps current. See deploy/README.md.
+#
+# Networks:
+#   internal  - private to this stack (postgres is ONLY here, no host ports anywhere)
+#   proxy     - the shared Caddy network of /opt/neubecker-web; services that Caddy must reach join
+#               it under a stable alias (windiq-api, later windiq-web)
+name: windiq
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-backend: &backend
+  image: ghcr.io/bastianneubecker/windiq-backend:${IMAGE_TAG:?IMAGE_TAG is not set (run deploy.sh)}
+  env_file: .env
+  restart: unless-stopped
+  logging: *logging
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+  networks: [internal]
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-windiq}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-windiq}
+    # Small footprint: the host has 4 GB shared with other production stacks.
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=40"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+    logging: *logging
+    shm_size: 64m
+    mem_limit: 256m
+    networks: [internal]
+
+  migrate:
+    <<: *backend
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    mem_limit: 256m
+    healthcheck:
+      disable: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *backend
+    command: ["uvicorn", "windiq.api.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
+    environment:
+      # Only Caddy can reach the API (no host port); it sets X-Forwarded-For to the client IP.
+      FORWARDED_ALLOW_IPS: "*"
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=3).status == 200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    networks:
+      internal:
+      proxy:
+        aliases: [windiq-api]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  worker:
+    <<: *backend
+    command: ["python", "-m", "windiq.worker"]
+    mem_limit: 256m
+    stop_grace_period: 30s  # SIGTERM interrupts retry sleeps; the cycle then exits cleanly
+    healthcheck:
+      disable: true
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # Slot for the Next.js frontend (not built yet). When it exists:
+  #   web:
+  #     image: ghcr.io/bastianneubecker/windiq-web:${IMAGE_TAG}
+  #     restart: unless-stopped
+  #     logging: *logging
+  #     mem_limit: 256m
+  #     networks:
+  #       proxy:
+  #         aliases: [windiq-web]
+  # and switch the fallback `handle` in deploy/Caddyfile.windiq to `reverse_proxy windiq-web:3000`.
+
+volumes:
+  pgdata:
+
+networks:
+  internal:
+  proxy:
+    external: true
+    name: neubecker-web_default

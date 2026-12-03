@@ -1,0 +1,65 @@
+# >>> windiq - from deploy/Caddyfile.windiq in the windiq repo; replace as a whole
+# Site block for windiq.neubecker.dev in the SHARED Caddy of /opt/neubecker-web
+# (container neubecker-web-caddy-1, file /opt/neubecker-web/Caddyfile). Install between the
+# ">>> windiq" / "<<< windiq" marker lines; steps in deploy/README.md ("Caddy").
+#
+# - No global options here: they belong to the neubecker-web project.
+# - Upstreams are reached over the docker network neubecker-web_default under fixed aliases:
+#   windiq-api:8000 (FastAPI) and, once the frontend exists, windiq-web:3000 (Next.js).
+# - TLS is automatic (DNS windiq.neubecker.dev -> this host, 80/443 open).
+# - X-Forwarded-For is overwritten with exactly one value (the client IP); uvicorn trusts it.
+
+windiq.neubecker.dev {
+	encode zstd gzip
+
+	# Read-only JSON API and (later) a frontend: no large request bodies.
+	request_body {
+		max_size 64KB
+	}
+
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "DENY"
+		Permissions-Policy "camera=(), geolocation=(), microphone=(), payment=(), usb=()"
+		# Fallback only: the frontend may send its own CSP (which must keep frame-ancestors 'none').
+		?Content-Security-Policy "frame-ancestors 'none'"
+	}
+
+	@api path /api/* /healthz /readyz /docs /docs/* /openapi.json
+	handle @api {
+		reverse_proxy windiq-api:8000 {
+			header_up X-Forwarded-For {client_ip}
+			header_up X-Real-IP {client_ip}
+			# Ride out container restarts during deploys instead of answering 502 at once.
+			lb_try_duration 10s
+			lb_try_interval 250ms
+			transport http {
+				dial_timeout 5s
+				response_header_timeout 30s
+			}
+		}
+	}
+
+	# Frontend slot. TEMPORARY until the Next.js app is deployed; then replace the body with:
+	#   reverse_proxy windiq-web:3000 { header_up X-Forwarded-For {client_ip} }
+	handle {
+		header Content-Type "text/plain; charset=utf-8"
+		header Cache-Control "no-store"
+		header Retry-After "3600"
+		respond <<TXT
+			WindIQ - Frontend folgt.
+
+			API:    https://windiq.neubecker.dev/api/v1/status
+			Docs:   https://windiq.neubecker.dev/docs
+			TXT 503
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}
+# <<< windiq
