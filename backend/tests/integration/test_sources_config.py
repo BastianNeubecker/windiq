@@ -35,7 +35,7 @@ def env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
 def test_defaults_and_secret_masking(env: pytest.MonkeyPatch) -> None:
     settings = Settings(_env_file=None)
     assert settings.sync_interval_seconds == 300
-    assert settings.gap_policy == "extrapolate"
+    assert settings.gap_policy == "fill"
     assert settings.heartbeat_url is None
     assert "very-secret-value" not in repr(settings)
     assert "very-secret-value" in settings.secret_values()

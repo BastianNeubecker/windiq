@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -15,6 +16,7 @@ from windiq.core import (
 )
 from windiq.core.aep import (
     HOURS_PER_YEAR,
+    MIN_VALID_HOURS_FOR_MONTH_FILL,
     bin_index,
     direction_is_valid,
     energy_figures,
@@ -283,3 +285,184 @@ def test_out_of_range_direction_is_excluded_from_wind_rose(
 @pytest.mark.parametrize("direction", [0, 359, 360])
 def test_boundary_directions_are_valid(direction: int) -> None:
     assert direction_is_valid(direction)
+
+
+# --- gap filling (policy "fill") ---------------------------------------------------------
+
+YEAR_END = datetime(2027, 1, 1, tzinfo=UTC)  # window = calendar year 2026 (8760 h)
+
+
+def year_rows(
+    speed: Callable[[datetime], float | None],
+    *,
+    end: datetime = YEAR_END,
+    skip: Callable[[datetime], bool] = lambda _: False,
+) -> list[RawMeasurement]:
+    """One row per hour of the 8760 h window ending at ``end``; ``skip`` drops a row."""
+    start = end - timedelta(hours=HOURS_PER_YEAR)
+    hours = (start + timedelta(hours=i) for i in range(HOURS_PER_YEAR))
+    return [raw(timestamp=h.isoformat(), wind_speed=speed(h)) for h in hours if not skip(h)]
+
+
+def test_default_policy_is_fill(turbine: Turbine) -> None:
+    result = compute_yield(hourly(T0, [5.0, None, 5.0]), MAST, turbine, NO_LOSS_SITE)
+    assert result.gap_policy is GapPolicy.FILL
+    assert result.headline is result.filled
+
+
+@pytest.mark.parametrize(
+    ("policy", "attr"),
+    [
+        (GapPolicy.FILL, "filled"),
+        (GapPolicy.EXTRAPOLATE, "extrapolated"),
+        (GapPolicy.MEASURED_ONLY, "measured_only"),
+    ],
+)
+def test_policy_selects_headline_all_variants_computed(
+    turbine: Turbine, policy: GapPolicy, attr: str
+) -> None:
+    rows = hourly(T0, [5.0, None, 5.0, 2.0])
+    r = compute_yield(rows, MAST, turbine, NO_LOSS_SITE, policy)
+    assert r.headline is getattr(r, attr)
+    assert r.p50_mwh == getattr(r, attr).p50_mwh
+    assert r.measured_only.gross_mwh == pytest.approx(r.gross_measured_mwh)
+    assert r.extrapolated.gross_mwh == pytest.approx(r.gross_extrapolated_mwh)
+    assert r.filled.gross_mwh == pytest.approx(r.gross_filled_mwh)
+
+
+def test_interpolates_one_hour_gap(turbine: Turbine) -> None:
+    # hub 4 -> gap -> hub 8: interpolated hub 6 m/s -> 800 kW
+    r = compute_yield(hourly(T0, [2.0, None, 4.0]), MAST, turbine, NO_LOSS_SITE)
+    assert r.gap_fill.interpolated_hours == 1
+    assert r.gap_fill.interpolated_mwh == pytest.approx(0.8)
+
+
+def test_interpolates_three_hour_gap(turbine: Turbine) -> None:
+    # hub 4 -> 3 missing hours -> hub 8: hub 5, 6, 7 m/s -> 500, 800, 1100 kW
+    rows = hourly(T0, [2.0]) + hourly(T0 + timedelta(hours=4), [4.0])  # rows absent
+    r = compute_yield(rows, MAST, turbine, NO_LOSS_SITE)
+    assert r.gap_fill.interpolated_hours == 3
+    assert r.gap_fill.interpolated_mwh == pytest.approx(2.4)
+
+
+def test_four_hour_gap_uses_month_fill(turbine: Turbine) -> None:
+    r = compute_yield(hourly(T0, [2.0, None, None, None, None, 4.0]), MAST, turbine, NO_LOSS_SITE)
+    assert r.gap_fill.interpolated_hours == 0
+    assert r.gap_fill.month_filled_hours == HOURS_PER_YEAR - 2
+    # Too few valid hours for any month pool: everything falls back to the annual mean.
+    assert r.gap_fill.fallback_hours == HOURS_PER_YEAR - 2
+    assert r.gap_fill.annual_mean_energy_mwh == pytest.approx((0.3 + 1.4) / 2)
+    assert r.gross_filled_mwh == pytest.approx(r.gross_extrapolated_mwh)
+
+
+def test_month_fill_uses_calendar_month_mean(turbine: Turbine) -> None:
+    # April at 0.5 MWh/h, every other month at 2.0 MWh/h; 72 h missing in April.
+    def speed(h: datetime) -> float:
+        return 2.5 if h.month == 4 else 5.0
+
+    def gap(h: datetime) -> bool:
+        return h.month == 4 and h.day in (10, 11, 12)
+
+    r = compute_yield(year_rows(speed, skip=gap), MAST, turbine, NO_LOSS_SITE)
+    assert r.valid_hours == HOURS_PER_YEAR - 72
+    assert r.gap_fill.interpolated_hours == 0
+    assert r.gap_fill.month_filled_hours == 72
+    assert r.gap_fill.month_filled_mwh == pytest.approx(72 * 0.5)
+    assert r.gap_fill.fallback_hours == 0
+    assert r.gross_filled_mwh == pytest.approx(r.gross_measured_mwh + 36.0)
+    # The flat extrapolation fills April with the (higher) annual mean.
+    assert r.gross_extrapolated_mwh > r.gross_filled_mwh
+    april = {m.month: m for m in r.monthly}["2026-04"]
+    assert april.filled_hours == 72
+    assert april.filled_mwh == pytest.approx(36.0)
+    assert sum(m.filled_hours for m in r.monthly) == 72
+
+
+def test_gap_at_window_end_uses_month_fill(turbine: Turbine) -> None:
+    # Newest present hour is invalid: no valid neighbour after the gap inside the window.
+    def speed(h: datetime) -> float | None:
+        return None if h >= YEAR_END - timedelta(hours=2) else 5.0
+
+    r = compute_yield(year_rows(speed), MAST, turbine, NO_LOSS_SITE)
+    assert r.window_end == YEAR_END
+    assert r.gap_fill.interpolated_hours == 0
+    assert r.gap_fill.month_filled_hours == 2
+    assert r.gap_fill.month_filled_mwh == pytest.approx(4.0)
+
+
+def test_gap_at_window_start_uses_month_fill(turbine: Turbine) -> None:
+    start = YEAR_END - timedelta(hours=HOURS_PER_YEAR)
+    r = compute_yield(
+        year_rows(lambda h: 2.0 if h.month == 1 else 5.0, skip=lambda h: h == start),
+        MAST,
+        turbine,
+        NO_LOSS_SITE,
+    )
+    assert r.gap_fill.interpolated_hours == 0
+    assert r.gap_fill.month_filled_hours == 1
+    assert r.gap_fill.month_filled_mwh == pytest.approx(0.3)  # January mean
+
+
+def test_month_pool_spans_both_decembers(turbine: Turbine) -> None:
+    # Window 2025-12-02 18:00 .. 2026-12-02 18:00 contains two Decembers.
+    end = datetime(2026, 12, 2, 18, tzinfo=UTC)
+
+    def speed(h: datetime) -> float:
+        if h.month != 12:
+            return 5.0
+        return 2.0 if h.year == 2025 else 4.0  # 0.3 vs 1.4 MWh/h
+
+    def gap(h: datetime) -> bool:
+        return h.year == 2025 and h.month == 12 and h.day == 20  # 24 h gap
+
+    r = compute_yield(year_rows(speed, end=end, skip=gap), MAST, turbine, NO_LOSS_SITE)
+    dec_2025 = 30 * 24 - 18 - 24  # 2025-12-02 18:00 .. 12-31 23:00 minus the gap
+    dec_2026 = 24 + 18  # 2026-12-01 00:00 .. 12-02 17:00
+    pool = r.gap_fill.month_pools[11]
+    assert pool.calendar_month == 12
+    assert pool.valid_hours == dec_2025 + dec_2026
+    expected_mean = (dec_2025 * 0.3 + dec_2026 * 1.4) / (dec_2025 + dec_2026)
+    assert pool.mean_energy_mwh == pytest.approx(expected_mean)
+    assert r.gap_fill.month_filled_mwh == pytest.approx(24 * expected_mean)
+    months = {m.month: m for m in r.monthly}
+    assert months["2025-12"].filled_hours == 24
+    assert months["2026-12"].filled_hours == 0
+
+
+@pytest.mark.parametrize(
+    ("valid_in_feb", "fallback"),
+    [(MIN_VALID_HOURS_FOR_MONTH_FILL - 1, True), (MIN_VALID_HOURS_FOR_MONTH_FILL, False)],
+)
+def test_month_pool_below_threshold_falls_back_to_annual_mean(
+    turbine: Turbine, valid_in_feb: int, fallback: bool
+) -> None:
+    feb_start = datetime(2026, 2, 1, tzinfo=UTC)
+
+    def speed(h: datetime) -> float:
+        return 2.0 if h.month == 2 else 5.0  # February 0.3 MWh/h, rest 2.0
+
+    def gap(h: datetime) -> bool:
+        return h.month == 2 and h >= feb_start + timedelta(hours=valid_in_feb)
+
+    r = compute_yield(year_rows(speed, skip=gap), MAST, turbine, NO_LOSS_SITE)
+    missing = 28 * 24 - valid_in_feb
+    pool = r.gap_fill.month_pools[1]
+    assert pool.valid_hours == valid_in_feb
+    assert pool.fallback is fallback
+    annual = r.gross_measured_mwh / r.valid_hours
+    assert r.gap_fill.annual_mean_energy_mwh == pytest.approx(annual)
+    if fallback:
+        assert r.gap_fill.fallback_hours == missing
+        assert r.gap_fill.fallback_mwh == pytest.approx(missing * annual)
+        assert r.gap_fill.month_filled_mwh == pytest.approx(missing * annual)
+    else:
+        assert r.gap_fill.fallback_hours == 0
+        assert r.gap_fill.month_filled_mwh == pytest.approx(missing * 0.3)
+    assert r.gap_fill.month_filled_hours == missing
+
+
+def test_fill_equals_measured_without_gaps(turbine: Turbine) -> None:
+    r = compute_yield(year_rows(lambda h: 2.0 + h.hour % 5), MAST, turbine, NO_LOSS_SITE)
+    assert r.gap_fill.filled_hours == 0
+    assert r.gross_filled_mwh == r.gross_measured_mwh
+    assert r.filled == r.measured_only

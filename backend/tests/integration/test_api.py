@@ -22,7 +22,7 @@ from windiq.api.health import (
 from windiq.calc import run_calculation
 from windiq.config import Settings
 from windiq.core import GapPolicy
-from windiq.db.models import IngestRun, Measurement
+from windiq.db.models import Calculation, IngestRun, Measurement
 from windiq.ingest import run_ingest
 from windiq.sources import SourceUnavailableError
 
@@ -110,6 +110,55 @@ def test_yield(
     assert body["hub_height_m"] == 140
 
 
+def test_yield_fill_policy_exposes_all_variants_and_breakdown(
+    factory: sessionmaker[Session], make_client: Callable[..., TestClient]
+) -> None:
+    data = [r for i, r in enumerate(rows(72)) if i not in (10, 11, 40, 41, 42, 43)]
+    run_ingest(factory, FakeSource(measurements=data), clock=at(T0))
+    run_calculation(factory, GapPolicy.FILL, clock=at(T0))
+    client = make_client()
+
+    body = client.get("/api/v1/yield").json()
+    assert body["gap_policy"] == "fill"
+    assert body["p50_mwh"] == body["headline"]["p50_mwh"] == body["filled"]["p50_mwh"]
+    assert body["gross_filled_mwh"] == pytest.approx(body["filled"]["gross_mwh"])
+    gap = body["gap_fill"]
+    assert gap["interpolated_hours"] == 2  # the 2 h run; the 4 h run is month-filled
+    assert gap["month_filled_hours"] == 8760 - 66 - 2
+    assert gap["fallback_hours"] == gap["month_filled_hours"]  # 66 h: every pool too small
+    assert len(gap["month_pools"]) == 12
+    assert body["measured_only"]["gross_mwh"] <= body["filled"]["gross_mwh"]
+    monthly = client.get("/api/v1/yield/monthly").json()["months"]
+    assert monthly[-1]["filled_hours"] == 6
+    assert monthly[-1]["filled_mwh"] > 0
+
+
+def test_snapshot_before_method_v2_is_still_served(
+    factory: sessionmaker[Session], source: FakeSource, make_client: Callable[..., TestClient]
+) -> None:
+    seed(factory, source)
+    with factory() as s, s.begin():
+        calc = s.get(Calculation, 1)
+        assert calc is not None
+        old = {
+            k: v
+            for k, v in calc.result.items()
+            if k not in {"filled", "gross_filled_mwh", "gap_fill"}
+        }
+        old["monthly"] = [
+            {k: v for k, v in m.items() if not k.startswith("filled")} for m in old["monthly"]
+        ]
+        calc.result = old
+    client = make_client()
+
+    body = client.get("/api/v1/yield").json()
+    assert body["filled"] is None
+    assert body["gap_fill"] is None
+    assert body["gross_filled_mwh"] is None
+    monthly = client.get("/api/v1/yield/monthly").json()["months"]
+    assert monthly[-1]["filled_hours"] is None
+
+
 def test_distribution_endpoints(
     factory: sessionmaker[Session], source: FakeSource, make_client: Callable[..., TestClient]
 ) -> None:
@@ -121,7 +170,10 @@ def test_distribution_endpoints(
         "month": "2026-01",
         "valid_hours": 72,
         "gross_measured_mwh": pytest.approx(monthly[-1]["gross_measured_mwh"]),
+        "filled_hours": 0,
+        "filled_mwh": 0.0,
     }
+    assert sum(m["filled_hours"] for m in monthly) == 8760 - 72
     curve = client.get("/api/v1/yield/power-curve").json()
     assert curve["cut_in_ms"] == 3
     assert len(curve["curve"]) == 26

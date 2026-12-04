@@ -13,17 +13,17 @@ import { fx } from "./fixtures";
 describe("key figures", () => {
   it("shows P50 as hero in the overview", () => {
     render(<KeyFigures role="uebersicht" y={fx.yield} status={fx.status} />);
-    expect(screen.getByTestId("p50-value")).toHaveTextContent("7.607");
-    expect(screen.getByText("6.632")).toBeInTheDocument();
-    expect(screen.getByText("+2,28")).toBeInTheDocument();
+    expect(screen.getByTestId("p50-value")).toHaveTextContent("7.596");
+    expect(screen.getByText("6.622")).toBeInTheDocument();
+    expect(screen.getByText("−9,09")).toBeInTheDocument();
     expect(screen.getByText("98,0")).toBeInTheDocument();
   });
 
   it("shows P90 as hero and the exceedance range in the bank view, without hiding P50", () => {
     render(<KeyFigures role="bank" y={fx.yield} status={fx.status} />);
-    expect(screen.getByTestId("p90-hero")).toHaveTextContent("6.632");
-    expect(screen.getByRole("img", { name: /P99 5.838, P90 6.632, P75 7.095, P50 7.607/ })).toBeInTheDocument();
-    expect(screen.getByText("7.607")).toBeInTheDocument();
+    expect(screen.getByTestId("p90-hero")).toHaveTextContent("6.622");
+    expect(screen.getByRole("img", { name: /P99 5.829, P90 6.622, P75 7.084, P50 7.596/ })).toBeInTheDocument();
+    expect(screen.getByText("7.596")).toBeInTheDocument();
   });
 });
 
@@ -52,9 +52,39 @@ describe("header", () => {
 describe("sections", () => {
   it("renders the waterfall with a table equivalent", () => {
     render(<Derivation y={fx.yield} />);
-    expect(screen.getByRole("img", { name: /8.344 MWh.*8.513 MWh.*7.607 MWh P50.*6.632 MWh P90/ })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /8.344 MWh.*Lückenfüllung 8.501 MWh.*7.596 MWh P50.*6.622 MWh P90/ })).toBeInTheDocument();
     expect(screen.getByText("Rechenschritte als Tabelle")).toBeInTheDocument();
     expect(screen.getByText("AEP netto = AEP brutto · 0,97 · 0,98 · 0,94")).toBeInTheDocument();
+  });
+
+  it("breaks the gap filling down and compares the three gap rules", () => {
+    render(<Derivation y={fx.yield} />);
+    expect(screen.getAllByText("Lückenfüllung").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("176 h ergänzt").length).toBeGreaterThan(0);
+    expect(screen.getByText("Interpolation kurzer Lücken, 102 h")).toBeInTheDocument();
+    expect(screen.getByText("Monatsmittel längerer Lücken, 74 h")).toBeInTheDocument();
+    expect(screen.getByText("davon Interpolation kurzer Lücken, 102 h")).toBeInTheDocument();
+    const table = screen.getByRole("table", { name: "Vergleich der Lückenregeln" });
+    const rows = within(table).getAllByRole("row").map((r) => r.textContent);
+    expect(rows).toEqual([
+      "LückenregelAEP bruttoP50",
+      "Rohsumme, ohne Lücken8.3447.456",
+      "Jahresmittel, × 8.760 / 8.5868.5137.607",
+      "Monatsmittel und Interpolation · verwendet8.5017.596",
+    ]);
+  });
+
+  it("omits the comparison for calculations before method v2", () => {
+    const old = { ...fx.yield, gap_policy: "extrapolate" as const, filled: null, gap_fill: null };
+    render(<Derivation y={old} />);
+    expect(screen.queryByRole("table", { name: "Vergleich der Lückenregeln" })).toBeNull();
+    expect(screen.getAllByText("Hochrechnung").length).toBeGreaterThan(0);
+  });
+
+  it("names the annual-mean fallback in the breakdown", () => {
+    const g = { ...fx.yield.gap_fill!, fallback_hours: 12 };
+    render(<Derivation y={{ ...fx.yield, gap_fill: g }} />);
+    expect(screen.getByText("Monatsmittel längerer Lücken, 74 h, darin 12 h mit Jahresmittel")).toBeInTheDocument();
   });
 
   it("excludes partial months from the monthly mean and names the April gap", () => {
@@ -62,6 +92,20 @@ describe("sections", () => {
     expect(screen.getByText("Ø 675 MWh, Mittel Januar bis November")).toBeInTheDocument();
     expect(screen.getByText(/Dezember 2025 und Dezember 2026 sind nur teilweise/)).toBeInTheDocument();
     expect(screen.getByText(/Im April fehlen die Messstunden vom 10.04. bis 12.04.2026/)).toBeInTheDocument();
+  });
+
+  it("stacks the filled share on the measured bars and lists it in the table", () => {
+    render(<Monthly data={fx.monthly} quality={fx.quality} />);
+    expect(screen.getByText("Ergänzte Lückenstunden")).toBeInTheDocument();
+    expect(screen.getByText(/Der helle Balkenteil zeigt die Ergänzung mit dem Monatsmittel/)).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Ergänzt in MWh" })).toBeInTheDocument();
+    expect(screen.getByTitle("April 2026: 535 MWh aus 636 gültigen Stunden, 73 MWh für 84 ergänzte Stunden")).toBeInTheDocument();
+  });
+
+  it("shows measured bars only when the policy does not fill", () => {
+    render(<Monthly data={{ ...fx.monthly, gap_policy: "extrapolate" }} quality={fx.quality} />);
+    expect(screen.queryByText("Ergänzte Lückenstunden")).toBeNull();
+    expect(screen.getByText(/Der Balken enthält keinen Ersatz für diese Lücke/)).toBeInTheDocument();
   });
 
   it("toggles the wind rose between frequency and energy", () => {

@@ -28,8 +28,20 @@ export function Method({
         <div className={s.cols}>
           <div>
             <h3>{de.method.gapsLabel}</h3>
-            <p>{de.method.gaps}</p>
-            <p>{de.method.gapsAssumption}</p>
+            {y?.gap_policy === "measured_only" ? (
+              <p>{de.method.gapsMeasured}</p>
+            ) : y?.gap_policy === "extrapolate" ? (
+              <>
+                <p>{de.method.gaps}</p>
+                <p>{de.method.gapsAssumption}</p>
+              </>
+            ) : (
+              <>
+                <p>{de.method.gapsFill}</p>
+                <p>{de.method.gapsFillFallback}</p>
+                <p>{de.method.gapsFillReason}</p>
+              </>
+            )}
             <p>{tpl(de.method.gapsMinimum, { min: fmtPercent(minCov) })}</p>
           </div>
           <div>

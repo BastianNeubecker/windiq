@@ -52,6 +52,7 @@ export const de = {
       "Ertrag, der im angenommenen Unsicherheitsmodell mit 90 % Wahrscheinlichkeit überschritten wird. Die Aussage hängt von den Modellannahmen ab.",
     grossLabel: "AEP brutto",
     grossSub: "Auf {hours} Stunden hochgerechnet, vor Verlusten",
+    grossSubFill: "Lücken auf {hours} Stunden ergänzt, vor Verlusten",
     grossSubMeasured: "Nur gültige Stunden, ohne Hochrechnung, vor Verlusten",
     coverageLabel: "Abdeckung",
     coverageSub: "{valid} von {expected} Stunden gültig",
@@ -74,13 +75,15 @@ export const de = {
     bankWindow: "Einjahreswerte aus einem Messjahr, keine Langzeitkorrektur",
     lowCoverageTitle: "Abdeckung unter {min}",
     lowCoverage:
-      "Die Mindestabdeckung für die Lückenhochrechnung ist nicht erreicht. Die Bruttosumme der gültigen Stunden beträgt {gross} MWh.",
+      "Die Mindestabdeckung für die Lückenfüllung ist nicht erreicht. Die Bruttosumme der gültigen Stunden beträgt {gross} MWh.",
   },
   derivation: {
     heading: "Vom Messwert zum P90",
     subtitle: "Herleitung in neun Schritten",
     intro:
       "Aus jeder gültigen Messstunde wird mit Nabenwind und Kennlinie ein Energiebeitrag berechnet. Die Summe wird auf das Jahresfenster hochgerechnet; danach folgen Verluste und Unsicherheitsabschlag.",
+    introFill:
+      "Aus jeder gültigen Messstunde wird mit Nabenwind und Kennlinie ein Energiebeitrag berechnet. Fehlende und verworfene Stunden werden einzeln ergänzt; danach folgen Verluste und Unsicherheitsabschlag.",
     introMeasuredOnly:
       "Aus jeder gültigen Messstunde wird mit Nabenwind und Kennlinie ein Energiebeitrag berechnet. Die Summe geht ohne Lückenhochrechnung in die Rechnung ein; danach folgen Verluste und Unsicherheitsabschlag.",
     losses: "Die Verlustfaktoren werden nacheinander multipliziert. Zusammen ergeben sie {total} des Bruttoertrags.",
@@ -89,11 +92,13 @@ export const de = {
       "Die Anzeige ist gerundet. Einzelne gerundete Beträge können von der gerundeten Summe abweichen.",
     legendMeasured: "Energie aus Messwerten",
     legendGap: "Hochrechnung für Lücken",
+    legendFill: "Ergänzte Lückenstunden",
     legendLoss: "Verlust (angenommen)",
     legendUncertainty: "Unsicherheitsabschlag, kein technischer Verlust",
     steps: {
       measured: { name: "Aus Messwerten", sub: "{valid} h gültig", long: "Aus Messwerten berechnet" },
       gap: { name: "Hochrechnung", sub: "× {expected} / {valid}", long: "Hochrechnung für Lücken" },
+      fill: { name: "Lückenfüllung", sub: "{hours} h ergänzt", long: "Lückenfüllung" },
       gross: { name: "AEP brutto", sub: "vor Verlusten", long: "AEP brutto" },
       availability: { name: "Verfügbarkeit", long: "Verfügbarkeit" },
       electrical: { name: "Elektrisch", long: "Elektrische Verluste" },
@@ -102,12 +107,28 @@ export const de = {
       uncertainty: { name: "Unsicherheit", sub: "1,282 · U", long: "Unsicherheitsabschlag 1,282 · U" },
       p90: { name: "P90", sub: "90 %-Wert", long: "P90" },
     },
+    fillInterpolated: "Interpolation kurzer Lücken, {hours} h",
+    fillMonth: "Monatsmittel längerer Lücken, {hours} h",
+    fillMonthFallback: "Monatsmittel längerer Lücken, {hours} h, darin {fallback} h mit Jahresmittel",
+    fillPart: "davon {part}",
+    compareCaption: "Vergleich der Lückenregeln",
+    compareRule: "Lückenregel",
+    compareGross: "AEP brutto",
+    compareP50: "P50",
+    compareUsed: "verwendet",
+    compareMeasured: "Rohsumme, ohne Lücken",
+    compareExtrapolated: "Jahresmittel, × {expected} / {valid}",
+    compareFilled: "Monatsmittel und Interpolation",
     tableShow: "Rechenschritte als Tabelle",
     tableStep: "Rechenschritt",
     tableChange: "Änderung in MWh",
     tableResult: "Ertrag in MWh",
     chartDescription:
       "Aus {measured} MWh berechnetem Bruttoertrag werden durch Lückenhochrechnung {gross} MWh. Nach Verlusten bleiben {p50} MWh P50, nach Unsicherheitsabschlag {p90} MWh P90.",
+    chartDescriptionFill:
+      "Aus {measured} MWh berechnetem Bruttoertrag werden durch Lückenfüllung {gross} MWh. Nach Verlusten bleiben {p50} MWh P50, nach Unsicherheitsabschlag {p90} MWh P90.",
+    chartDescriptionMeasured:
+      "Aus {measured} MWh berechnetem Bruttoertrag bleiben nach Verlusten {p50} MWh P50, nach Unsicherheitsabschlag {p90} MWh P90.",
   },
   setup: {
     heading: "Vom Mast zur Nabe",
@@ -146,6 +167,7 @@ export const de = {
     heading: "Monatsertrag",
     subtitle: "Brutto aus gültigen Messstunden",
     axis: "Bruttoertrag in MWh, ohne Lückenhochrechnung",
+    axisFill: "Bruttoertrag in MWh aus Messwerten, hell: ergänzte Lückenstunden",
     partialStart: "Teil",
     partialCurrent: "läuft",
     partialNote:
@@ -153,17 +175,22 @@ export const de = {
     partialNoteOne: "{month} ist nur teilweise im Jahresfenster enthalten, gestrichelt markiert und vom Monatsmittel ausgeschlossen.",
     gapNote:
       "Im {month} fehlen die Messstunden vom {from} bis {to}. Der Balken enthält keinen Ersatz für diese Lücke.",
+    gapNoteFill:
+      "Im {month} fehlen die Messstunden vom {from} bis {to}. Der helle Balkenteil zeigt die Ergänzung mit dem Monatsmittel; Mittelwert und Monatsvergleich beruhen auf Messwerten.",
     gapShort: "Lücke",
     legendFull: "Vollständiger Monat",
     legendPartial: "Teilmonat, nicht im Mittel",
+    legendFilled: "Ergänzte Lückenstunden",
     legendMean: "Ø {mean} MWh, Mittel {from} bis {to}",
     legendMeanOne: "Ø {mean} MWh, Mittel der vollständigen Monate",
     tooltip: "{month}: {gross} MWh aus {valid} gültigen Stunden",
+    tooltipFilled: "{month}: {gross} MWh aus {valid} gültigen Stunden, {filled} MWh für {hours} ergänzte Stunden",
     tooltipPartial: "{month}: {gross} MWh aus {valid} gültigen Stunden. Teilmonat, nicht im Mittelwert.",
     tableShow: "Monatswerte als Tabelle",
     colMonth: "Monat",
     colEnergy: "Bruttoertrag in MWh",
     colHours: "Gültige Stunden",
+    colFilled: "Ergänzt in MWh",
     colNote: "Hinweis",
     partialLabel: "Teilmonat",
     empty: "Für diesen Rechenstand liegen keine Monatswerte vor.",
@@ -300,6 +327,8 @@ export const de = {
     initial: "Noch keine Vergleichsrechnung vorhanden.",
     multiple: "Mehrere Ursachen in dieser Rechnung",
     master: "Stammdaten: {list}",
+    method: "Rechenverfahren v{from} → v{to}.",
+    gapPolicy: "Lückenregel: {from} → {to}.",
     omitted: "Rechnungen {from} bis {to}: P50 zwischen {min} und {max} MWh",
     empty: "Noch kein gespeicherter Verlauf vorhanden.",
     single: "Erst eine Rechnung vorhanden. Der Verlauf erscheint mit dem nächsten Rechenstand.",
@@ -373,11 +402,18 @@ export const de = {
   method: {
     heading: "Rechenmethode und Annahmen",
     gapsLabel: "Umgang mit Lücken",
+    gapsFill:
+      "Jede fehlende oder verworfene Stunde des Jahresfensters wird einzeln ergänzt. Lücken bis 3 Stunden mit gültigen Nachbarstunden: Nabenwind linear interpoliert, Energie über die Kennlinie. Längere Lücken und Lücken am Fensterrand: mittlere Energie je gültiger Stunde desselben Kalendermonats (UTC), über alle Jahre im Fenster gepoolt.",
+    gapsFillFallback:
+      "Hat ein Kalendermonat weniger als 168 gültige Stunden, gilt das Jahresmittel je gültiger Stunde.",
+    gapsFillReason:
+      "Ein Jahresmittel bewertet Lücken in windschwachen Monaten zu hoch. Rohsumme und Hochrechnung mit dem Jahresmittel werden zum Vergleich mitgerechnet.",
     gaps:
       "Brutto-AEP = Bruttosumme der gültigen Stunden × Sollstunden / gültige Stunden. Die Hochrechnung gilt für fehlende und verworfene Stunden.",
     gapsAssumption:
       "Die gültigen Stunden müssen für die fehlenden Stunden repräsentativ sein. Eine zusammenhängende Lücke kann diese Annahme verletzen.",
-    gapsMinimum: "Mindestabdeckung für die Hochrechnung: {min}.",
+    gapsMeasured: "Fehlende und verworfene Stunden werden nicht ergänzt. Der Ertrag beruht nur auf gültigen Stunden.",
+    gapsMinimum: "Mindestabdeckung für die Lückenfüllung: {min}.",
     limitsLabel: "Prüfgrenzen",
     limits:
       "Leere Werte und der Platzhalter −999 werden verworfen. Nach Einheitenumrechnung sind Windgeschwindigkeiten unter 0 m/s oder über 40 m/s ungültig.",

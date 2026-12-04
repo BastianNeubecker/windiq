@@ -19,7 +19,11 @@ import {
   yieldSchema,
 } from "@/lib/api/schemas";
 
-/** Live API responses (calculation 24, 04.12.2026), parsed with the same schemas as the app. */
+/**
+ * Live API responses (calculation 24, 04.12.2026), parsed with the same schemas as the app.
+ * yield/monthly carry the method v2 fields (policy fill) from a local recomputation of the same
+ * window against the live source; calculation 24 is shown as the method change in the changelog.
+ */
 export const fx = {
   yield: yieldSchema.parse(yieldJson),
   monthly: monthlySchema.parse(monthly),

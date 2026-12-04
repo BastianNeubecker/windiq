@@ -29,7 +29,14 @@ def test_full_year_snapshot(
     assert r.valid_hours == 8587
     assert round(r.coverage * 100, 1) == 98.0
     assert r.gross_measured_mwh == pytest.approx(8292, abs=1)
-    assert r.gross_mwh == pytest.approx(8459, abs=1)
-    assert r.net_mwh == pytest.approx(7559, abs=1)
-    assert r.p90_mwh == pytest.approx(6590, abs=1)
+    assert r.gross_extrapolated_mwh == pytest.approx(8459, abs=1)
+    assert r.extrapolated.net_mwh == pytest.approx(7559, abs=1)
+    assert r.extrapolated.p90_mwh == pytest.approx(6590, abs=1)
+    # Default policy fill: 101 h interpolated, 72 h (the April outage) month-filled.
+    assert r.gap_fill.interpolated_hours == 101
+    assert r.gap_fill.month_filled_hours == 72
+    assert r.gap_fill.fallback_hours == 0
+    assert r.gross_mwh == pytest.approx(8444, abs=1)
+    assert r.net_mwh == pytest.approx(7546, abs=1)
+    assert r.p90_mwh == pytest.approx(6578, abs=1)
     assert r.duplicates_resolved == 20

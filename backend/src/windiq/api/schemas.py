@@ -30,7 +30,10 @@ class CalculationMeta(_Model):
     cause: str = Field(description="Why this snapshot was computed, e.g. 'revised_measurements'")
     window_start: datetime = Field(description="First hour of the 8760 h window (inclusive)")
     window_end: datetime = Field(description="End of the window (exclusive)")
-    gap_policy: Literal["extrapolate", "measured_only"]
+    gap_policy: Literal["fill", "extrapolate", "measured_only"] = Field(
+        description="Gap policy of the headline: fill (interpolation of short gaps plus "
+        "calendar-month means), extrapolate (scale to 8760 h) or measured_only"
+    )
     master_versions: dict[str, MasterVersion]
     stale: bool = Field(
         description="True if the source could not be synced recently; the values are the "
@@ -59,6 +62,33 @@ class EnergyFigures(_Model):
     capacity_factor: float
 
 
+class MonthPool(_Model):
+    """Valid hours of one calendar month pooled across all years in the window."""
+
+    calendar_month: int = Field(ge=1, le=12)
+    valid_hours: int
+    mean_energy_mwh: float | None = Field(description="Mean gross energy per valid hour")
+    fallback: bool = Field(
+        description="True if the pool has too few valid hours and the annual mean was used"
+    )
+
+
+class GapFill(_Model):
+    """How the fill policy closed the gaps. Hours are gap hours of the window.
+
+    month_filled_* include the fallback_* hours (annual mean instead of the month mean).
+    """
+
+    interpolated_hours: int = Field(description="Hours in runs of <= 3 h, interpolated")
+    interpolated_mwh: float
+    month_filled_hours: int = Field(description="Hours filled with the calendar-month mean")
+    month_filled_mwh: float
+    fallback_hours: int = Field(description="Month-filled hours that used the annual mean")
+    fallback_mwh: float
+    annual_mean_energy_mwh: float | None = Field(description="Mean gross energy per valid hour")
+    month_pools: list[MonthPool]
+
+
 class Losses(_Model):
     availability: float
     electrical: float
@@ -76,8 +106,19 @@ class YieldResponse(CalculationMeta):
     headline: EnergyFigures
     measured_only: EnergyFigures = Field(description="Figures using measured hours only")
     extrapolated: EnergyFigures = Field(description="Figures scaled to 8760 h")
+    filled: EnergyFigures | None = Field(
+        default=None,
+        description="Figures with gaps filled (short-gap interpolation, calendar-month "
+        "means); None for snapshots computed before calc version 2",
+    )
     gross_measured_mwh: float
     gross_extrapolated_mwh: float
+    gross_filled_mwh: float | None = Field(
+        default=None, description="Measured plus filled gross energy (policy fill)"
+    )
+    gap_fill: GapFill | None = Field(
+        default=None, description="Breakdown of the gap filling; None before calc version 2"
+    )
     hours_in_window: int
     hours_present: int
     valid_hours: int
@@ -85,7 +126,7 @@ class YieldResponse(CalculationMeta):
     coverage_sufficient: bool = Field(
         default=True,
         description="False when coverage is below MIN_COVERAGE_FOR_EXTRAPOLATION (0.9): "
-        "the extrapolated figure is then not representative of a full year",
+        "the figure filled up to a full year is then not representative",
     )
     warnings: list[str] = Field(
         default_factory=list, description="Caveats about this calculation's inputs"
@@ -110,10 +151,18 @@ class MonthlyYield(_Model):
     month: str = Field(description="UTC calendar month, YYYY-MM")
     valid_hours: int
     gross_measured_mwh: float
+    filled_hours: int | None = Field(
+        default=None,
+        description="Gap hours of this month (policy fill); None before calc version 2",
+    )
+    filled_mwh: float | None = Field(
+        default=None,
+        description="Gross energy assigned to the gap hours of this month (policy fill)",
+    )
 
 
 class MonthlyResponse(CalculationMeta):
-    """Gross measured energy per calendar month inside the window."""
+    """Gross measured energy per calendar month inside the window, plus the filled share."""
 
     months: list[MonthlyYield]
 

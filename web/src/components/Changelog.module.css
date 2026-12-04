@@ -214,7 +214,9 @@
   }
   .cause {
     grid-column: 1 / -1;
-    min-width: 0;
+    /* Long causes wrap instead of widening the max-content columns. */
+    width: 0;
+    min-width: 100%;
   }
   .id,
   .time {

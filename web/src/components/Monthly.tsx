@@ -21,7 +21,10 @@ export function Monthly({ data, quality }: { data: MonthlyData; quality: Quality
   const rows = classifyMonths(data.months, data.window_start, data.window_end);
   if (rows.length === 0) return <Notice>{de.monthly.empty}</Notice>;
   const mean = meanOfFullMonths(rows);
-  const max = Math.max(...rows.map((r) => r.grossMwh), mean?.mean ?? 0);
+  // The filled share is shown only when the headline uses the fill policy.
+  const showFilled = data.gap_policy === "fill" && rows.some((r) => r.filledMwh > 0);
+  const filled = (r: MonthRow) => (showFilled ? r.filledMwh : 0);
+  const max = Math.max(...rows.map((r) => r.grossMwh + filled(r)), mean?.mean ?? 0);
   const { ticks, top } = axisScale(max, 3);
   const pct = (v: number) => `${(v / top) * 100}%`;
 
@@ -53,11 +56,16 @@ export function Monthly({ data, quality }: { data: MonthlyData; quality: Quality
         : null;
 
   const tooltip = (r: MonthRow) =>
-    tpl(r.partial ? de.monthly.tooltipPartial : de.monthly.tooltip, {
-      month: monthLabel(r.month).long,
-      gross: fmtNumber(r.grossMwh),
-      valid: fmtNumber(r.validHours),
-    });
+    tpl(
+      r.partial ? de.monthly.tooltipPartial : filled(r) > 0 ? de.monthly.tooltipFilled : de.monthly.tooltip,
+      {
+        month: monthLabel(r.month).long,
+        gross: fmtNumber(r.grossMwh),
+        valid: fmtNumber(r.validHours),
+        filled: fmtNumber(r.filledMwh),
+        hours: fmtNumber(r.filledHours),
+      },
+    );
 
   const sub = (r: MonthRow) =>
     r.partial === "start"
@@ -70,7 +78,7 @@ export function Monthly({ data, quality }: { data: MonthlyData; quality: Quality
 
   return (
     <div className={s.wrap}>
-      <p className={s.axisTitle}>{de.monthly.axis}</p>
+      <p className={s.axisTitle}>{showFilled ? de.monthly.axisFill : de.monthly.axis}</p>
       <div className={s.chart} role="img" aria-label={description}>
         <div className={s.plot}>
           {ticks.map((t) => (
@@ -82,11 +90,14 @@ export function Monthly({ data, quality }: { data: MonthlyData; quality: Quality
             {rows.map((r) => (
               <div key={r.month} className={s.col} title={tooltip(r)}>
                 <span className={s.bar} data-partial={r.partial ?? undefined} style={{ height: pct(r.grossMwh) }} />
+                {filled(r) > 0 ? (
+                  <span className={s.filled} style={{ bottom: pct(r.grossMwh), height: pct(filled(r)) }} />
+                ) : null}
                 <span
                   className={s.value}
                   data-partial={r.partial ?? undefined}
                   data-max={r === maxRow || undefined}
-                  style={{ bottom: `calc(${pct(r.grossMwh)} + 4px)` }}
+                  style={{ bottom: `calc(${pct(r.grossMwh + filled(r))} + 4px)` }}
                 >
                   {fmtNumber(r.grossMwh)}
                 </span>
@@ -121,6 +132,9 @@ export function Monthly({ data, quality }: { data: MonthlyData; quality: Quality
               <span className={s.itemLabel}>{shortLabel(r, i, rows.length)}</span>
               <span className={s.track}>
                 <span className={s.hbar} data-partial={r.partial ?? undefined} style={{ width: pct(r.grossMwh) }} />
+                {filled(r) > 0 ? (
+                  <span className={s.hfilled} style={{ left: pct(r.grossMwh), width: pct(filled(r)) }} />
+                ) : null}
                 {mean ? <span className={s.hmean} style={{ left: pct(mean.mean) }} /> : null}
               </span>
               <span className={s.itemValue} data-partial={r.partial ?? undefined}>
@@ -136,7 +150,7 @@ export function Monthly({ data, quality }: { data: MonthlyData; quality: Quality
         {partialNote ? <p>{partialNote}</p> : null}
         {gaps.map((g) => (
           <p key={g.from}>
-            {tpl(de.monthly.gapNote, {
+            {tpl(showFilled ? de.monthly.gapNoteFill : de.monthly.gapNote, {
               month: monthLabel(g.from.slice(0, 7)).longName,
               from: dayMonth(g.from),
               to: `${dayMonth(g.to)}${g.to.slice(0, 4)}`,
@@ -148,6 +162,7 @@ export function Monthly({ data, quality }: { data: MonthlyData; quality: Quality
       <div className={s.legend}>
         <LegendItem kind="ink">{de.monthly.legendFull}</LegendItem>
         <LegendItem kind="dashed">{de.monthly.legendPartial}</LegendItem>
+        {showFilled ? <LegendItem kind="gap">{de.monthly.legendFilled}</LegendItem> : null}
         {mean ? (
           <LegendItem kind="meanLine">
             {mean.count > 1
@@ -168,6 +183,7 @@ export function Monthly({ data, quality }: { data: MonthlyData; quality: Quality
               <th scope="col">{de.monthly.colMonth}</th>
               <th scope="col">{de.monthly.colEnergy}</th>
               <th scope="col">{de.monthly.colHours}</th>
+              {showFilled ? <th scope="col">{de.monthly.colFilled}</th> : null}
               <th scope="col">{de.monthly.colNote}</th>
             </tr>
           </thead>
@@ -177,6 +193,7 @@ export function Monthly({ data, quality }: { data: MonthlyData; quality: Quality
                 <th scope="row">{monthLabel(r.month).long}</th>
                 <td data-num>{fmtNumber(r.grossMwh)}</td>
                 <td data-num>{fmtNumber(r.validHours)}</td>
+                {showFilled ? <td data-num>{fmtNumber(r.filledMwh)}</td> : null}
                 <td>{r.partial ? de.monthly.partialLabel : gapMonths.has(r.month) ? de.monthly.gapShort : ""}</td>
               </tr>
             ))}

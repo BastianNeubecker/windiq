@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { QualityDay } from "@/lib/api/schemas";
 import { findGaps, gradeDay, levelFor, monthRows, toneCounts, weekColumns } from "@/lib/domain/calendar";
 import { changelogView, describeChange, p50Deltas } from "@/lib/domain/changelog";
-import { axisScale, buildWaterfall, p90Discount, totalLossFraction } from "@/lib/domain/derivation";
+import { axisScale, buildWaterfall, gapRuleComparison, p90Discount, totalLossFraction } from "@/lib/domain/derivation";
 import { classifyMonths, meanOfFullMonths } from "@/lib/domain/monthly";
 import { layoutFor, parseRole, sectionOrder, ROLES } from "@/lib/domain/roles";
 import { runDuration, runOutcome } from "@/lib/domain/runs";
@@ -27,6 +27,14 @@ describe("monthly mean", () => {
     expect(rows[0]).toMatchObject({ month: "2025-12", partial: "start" });
     expect(rows.at(-1)).toMatchObject({ month: "2026-12", partial: "current" });
     expect(rows.slice(1, -1).every((r) => r.partial === null)).toBe(true);
+  });
+
+  it("carries the filled share per month and treats a missing value as zero", () => {
+    const april = rows.find((r) => r.month === "2026-04")!;
+    expect(april.filledHours).toBe(84);
+    expect(april.filledMwh).toBeCloseTo(73.3, 1);
+    const old = classifyMonths([{ month: "2026-01", valid_hours: 744, gross_measured_mwh: 1 }], "2026-01-01T00:00:00Z", "2026-02-01T00:00:00Z");
+    expect(old[0]).toMatchObject({ filledHours: 0, filledMwh: 0 });
   });
 
   it("averages only fully contained months", () => {
@@ -158,7 +166,7 @@ describe("derivation", () => {
       "p90",
     ]);
     const byKey = Object.fromEntries(steps.map((s) => [s.key, s]));
-    expect(byKey.gap!.value).toBeCloseTo(fx.yield.gross_extrapolated_mwh - fx.yield.gross_measured_mwh, 9);
+    expect(byKey.gap!.value).toBeCloseTo(fx.yield.gross_filled_mwh! - fx.yield.gross_measured_mwh, 9);
     expect(byKey.net!.value).toBe(fx.yield.p50_mwh);
     expect(byKey.p90!.value).toBe(fx.yield.p90_mwh);
     expect(byKey.uncertainty!.value).toBeCloseTo(fx.yield.p90_mwh - fx.yield.p50_mwh, 9);
@@ -168,6 +176,23 @@ describe("derivation", () => {
     const losses = steps.filter((s) => s.kind === "loss").reduce((a, s) => a + s.value, 0);
     expect(fx.yield.headline.gross_mwh + losses).toBeCloseTo(fx.yield.p50_mwh, 6);
     expect(totalLossFraction(fx.yield)).toBeCloseTo(1 - 0.97 * 0.98 * 0.94, 12);
+  });
+
+  it("keeps the gap step for the extrapolate policy", () => {
+    const y = { ...fx.yield, gap_policy: "extrapolate" as const, headline: fx.yield.extrapolated };
+    const gap = buildWaterfall(y).find((s) => s.kind === "gap")!;
+    expect(gap.value).toBeCloseTo(fx.yield.gross_extrapolated_mwh - fx.yield.gross_measured_mwh, 9);
+  });
+
+  it("compares the three gap rules and marks the one in use", () => {
+    expect(gapRuleComparison(fx.yield)).toEqual([
+      { key: "measured_only", grossMwh: fx.yield.measured_only.gross_mwh, p50Mwh: fx.yield.measured_only.p50_mwh, used: false },
+      { key: "extrapolated", grossMwh: fx.yield.extrapolated.gross_mwh, p50Mwh: fx.yield.extrapolated.p50_mwh, used: false },
+      { key: "filled", grossMwh: fx.yield.filled!.gross_mwh, p50Mwh: fx.yield.filled!.p50_mwh, used: true },
+    ]);
+    expect(gapRuleComparison({ ...fx.yield, filled: undefined })).toEqual([]);
+    const used = gapRuleComparison({ ...fx.yield, gap_policy: "measured_only" }).find((r) => r.used);
+    expect(used?.key).toBe("measured_only");
   });
 
   it("drops the gap step for the measured-only policy", () => {
@@ -185,10 +210,18 @@ describe("derivation", () => {
 
 describe("changelog", () => {
   it("describes causes in German", () => {
-    expect(describeChange(fx.changelog.entries[0]!)).toEqual({
+    expect(describeChange(fx.changelog.entries[1]!)).toEqual({
       label: "Neue Messwerte",
       detail: "Eine neue Messstunde übernommen.",
     });
+    expect(describeChange(fx.changelog.entries[0]!)).toEqual({
+      label: "Mehrere Ursachen in dieser Rechnung",
+      detail:
+        "Lückenregel geändert, Rechenverfahren geändert. Lückenregel: Jahresmittel → Monatsmittel und Interpolation. Rechenverfahren v1 → v2.",
+    });
+    expect(
+      describeChange({ cause: "method_changed: v1→v2", causes: [], details: { method_change: { from_version: 1, to_version: 2 } } }),
+    ).toEqual({ label: "Rechenverfahren geändert", detail: "Rechenverfahren v1 → v2." });
     expect(describeChange(fx.changelog.entries.at(-1)!).label).toBe("Erstberechnung");
     expect(
       describeChange({ cause: "", causes: ["new_measurements"], details: { new_hours: 2 } }).detail,

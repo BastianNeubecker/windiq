@@ -52,8 +52,13 @@ __all__ = [
 
 _log = structlog.get_logger(__name__)
 
-CALC_VERSION = 1
-"""Bump when the calculation logic changes so that a new snapshot is forced."""
+CALC_VERSION = 2
+"""Calculation method version, part of the input hash. Bump when the calculation logic
+changes so that a new snapshot is forced (cause ``method_changed``).
+
+1: gap policies measured_only / extrapolate.
+2: gap policy fill (short-gap interpolation, calendar-month means) added and made default.
+"""
 
 MASTER_ENTITIES = ("mast", "turbine", "site")
 
@@ -222,7 +227,13 @@ def _causes(
     if previous.gap_policy != gap_policy.value:
         causes.append(f"gap_policy_changed: {previous.gap_policy}→{gap_policy.value}")
     if previous.calc_version != CALC_VERSION:
-        causes.append(f"calculation_changed: v{previous.calc_version}→v{CALC_VERSION}")
+        causes.append(f"method_changed: v{previous.calc_version}→v{CALC_VERSION}")
+        details["method_change"] = {
+            "from_version": previous.calc_version,
+            "to_version": CALC_VERSION,
+        }
+    if previous.gap_policy != gap_policy.value:
+        details["gap_policy_change"] = {"from": previous.gap_policy, "to": gap_policy.value}
     if not causes:
         causes.append("inputs_changed")  # e.g. hours dropped out of the moving window
     return causes, details

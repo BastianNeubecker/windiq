@@ -35,6 +35,83 @@
   font-size: 12.5px;
 }
 
+.compare {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.fillParts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--ink2);
+}
+
+.fillParts li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.num {
+  font-family: var(--font-mono-stack);
+  color: var(--amber-ink);
+  white-space: nowrap;
+}
+
+.compareTable {
+  width: 100%;
+}
+
+.compareTable caption {
+  text-align: left;
+  font-family: var(--font-head-stack);
+  font-size: 12px;
+  letter-spacing: 0.6px;
+  color: var(--ink2);
+  padding-bottom: 4px;
+}
+
+.compareTable th,
+.compareTable td {
+  text-align: left;
+  font-weight: 400;
+  padding: 3px 8px 3px 0;
+  border-bottom: 1px solid var(--grid);
+}
+
+.compareTable thead th {
+  white-space: nowrap;
+  font-family: var(--font-head-stack);
+  font-weight: 500;
+  color: var(--ink2);
+  border-bottom-color: var(--ink);
+}
+
+.compareTable td {
+  text-align: right;
+  font-family: var(--font-mono-stack);
+  white-space: nowrap;
+  padding-right: 0;
+  padding-left: 8px;
+}
+
+.compareTable tr[data-used] th,
+.compareTable tr[data-used] td {
+  font-weight: 600;
+}
+
+.used {
+  font-weight: 400;
+  color: var(--amber-ink);
+}
+
 .legend {
   display: flex;
   flex-direction: column;
@@ -239,6 +316,9 @@
   }
   .figure {
     order: 2;
+  }
+  .compare {
+    order: 4;
   }
   .formulas {
     order: 3;

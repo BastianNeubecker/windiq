@@ -66,6 +66,13 @@
   background: var(--ink);
 }
 
+.filled {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: var(--amber-soft);
+}
+
 .bar[data-partial] {
   background: transparent;
   border: 1.5px dashed var(--ink2);
@@ -190,6 +197,12 @@
     top: 0;
     bottom: 0;
     background: var(--ink);
+  }
+  .hfilled {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: var(--amber-soft);
   }
   .hbar[data-partial] {
     background: transparent;
