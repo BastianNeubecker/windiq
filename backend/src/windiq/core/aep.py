@@ -1,10 +1,23 @@
-"""Annual energy production: window, aggregation, gap policy and result assembly."""
+"""Annual energy production: window, aggregation, gap policy and result assembly.
+
+Gap policies (all three are always computed, the configured one is the headline):
+
+- ``measured_only``: sum of the valid hours.
+- ``extrapolate``: measured sum scaled by 8760 / valid hours, i.e. every gap hour gets
+  the annual mean energy per valid hour.
+- ``fill`` (default): every window hour without a valid value is filled individually.
+  Runs of at most ``MAX_INTERPOLATION_GAP_HOURS`` hours with a valid hour directly before
+  and after (inside the window) get a linearly interpolated hub-height wind speed and their
+  energy from the power curve. All other gap hours get the mean energy per valid hour of
+  the same UTC calendar month, pooled over all years inside the window; if that pool has
+  fewer than ``MIN_VALID_HOURS_FOR_MONTH_FILL`` hours, the annual mean per valid hour.
+"""
 
 from __future__ import annotations
 
 import math
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from types import MappingProxyType
@@ -14,10 +27,12 @@ from windiq.core.models import (
     CleaningResult,
     DirectionSector,
     EnergyFigures,
+    GapFill,
     GapPolicy,
     LossStep,
     MastInfo,
     MonthlyYield,
+    MonthPool,
     NoDataError,
     QualityFlag,
     RawMeasurement,
@@ -32,6 +47,7 @@ from windiq.core.shear import shear_factor
 from windiq.core.uncertainty import Z_P75, Z_P90, Z_P99, exceedance
 
 HOURS_PER_YEAR = 8760
+_ONE_HOUR = timedelta(hours=1)
 KWH_PER_MWH = 1000.0
 BIN_WIDTH_MS = 1.0
 SECTOR_COUNT = 12
@@ -51,7 +67,15 @@ def direction_is_valid(direction_deg: int | None) -> bool:
 
 
 MIN_COVERAGE_FOR_EXTRAPOLATION = 0.9
-"""Below this share of valid hours the extrapolated yield is flagged as unreliable."""
+"""Below this share of valid hours the gap-filled yield is flagged as unreliable."""
+
+MAX_INTERPOLATION_GAP_HOURS = 3
+"""Longest run of gap hours (h) that is filled by linear interpolation of the hub-height
+wind speed between its two valid neighbours. Longer runs use the calendar-month mean."""
+
+MIN_VALID_HOURS_FOR_MONTH_FILL = 168
+"""Minimum valid hours (one week) a calendar-month pool needs before its mean energy per
+hour fills gaps. Below it the annual mean per valid hour is used instead."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,16 +159,104 @@ def _months(start: datetime, end: datetime) -> list[str]:
     return months
 
 
+def _month_key(hour_utc: datetime) -> str:
+    return f"{hour_utc.year:04d}-{hour_utc.month:02d}"
+
+
 def _monthly(
-    valid: Sequence[_ValidHour], start: datetime, end: datetime
+    valid: Sequence[_ValidHour],
+    filled: Mapping[str, Sequence[float]],
+    start: datetime,
+    end: datetime,
 ) -> tuple[MonthlyYield, ...]:
     energy: defaultdict[str, list[float]] = defaultdict(list)
     for v in valid:
-        energy[f"{v.hour.hour_utc.year:04d}-{v.hour.hour_utc.month:02d}"].append(v.energy_mwh)
+        energy[_month_key(v.hour.hour_utc)].append(v.energy_mwh)
     return tuple(
-        MonthlyYield(month=m, valid_hours=len(energy[m]), gross_measured_mwh=math.fsum(energy[m]))
+        MonthlyYield(
+            month=m,
+            valid_hours=len(energy[m]),
+            gross_measured_mwh=math.fsum(energy[m]),
+            filled_hours=len(filled.get(m, ())),
+            filled_mwh=math.fsum(filled.get(m, ())),
+        )
         for m in _months(start, end)
     )
+
+
+def _month_pools(valid: Sequence[_ValidHour]) -> tuple[MonthPool, ...]:
+    """Mean energy per valid hour for each calendar month, pooled across years."""
+    energy: defaultdict[int, list[float]] = defaultdict(list)
+    for v in valid:
+        energy[v.hour.hour_utc.month].append(v.energy_mwh)
+    return tuple(
+        MonthPool(
+            calendar_month=m,
+            valid_hours=len(energy[m]),
+            mean_energy_mwh=math.fsum(energy[m]) / len(energy[m]) if energy[m] else None,
+            fallback=len(energy[m]) < MIN_VALID_HOURS_FOR_MONTH_FILL,
+        )
+        for m in range(1, 13)
+    )
+
+
+def fill_gaps(
+    valid: Sequence[_ValidHour], start: datetime, turbine: Turbine
+) -> tuple[GapFill, dict[str, list[float]]]:
+    """Fill every window hour without a valid value (see module docstring).
+
+    Returns the breakdown and the filled energy per gap hour grouped by ``YYYY-MM``.
+    """
+    hub: list[float | None] = [None] * HOURS_PER_YEAR
+    for v in valid:
+        hub[(v.hour.hour_utc - start) // _ONE_HOUR] = v.hub_speed_ms
+    pools = _month_pools(valid)
+    annual_mean = math.fsum(v.energy_mwh for v in valid) / len(valid) if valid else None
+
+    interpolated: list[float] = []
+    month_filled: list[float] = []
+    fallback: list[float] = []
+    by_month: defaultdict[str, list[float]] = defaultdict(list)
+    i = 0
+    while i < HOURS_PER_YEAR:
+        if hub[i] is not None:
+            i += 1
+            continue
+        j = i
+        while j < HOURS_PER_YEAR and hub[j] is None:
+            j += 1
+        # Gap run [i, j). Neighbours only count inside the window.
+        before = hub[i - 1] if i > 0 else None
+        after = hub[j] if j < HOURS_PER_YEAR else None
+        length = j - i
+        for k in range(i, j):
+            hour_utc = start + k * _ONE_HOUR
+            if before is not None and after is not None and length <= MAX_INTERPOLATION_GAP_HOURS:
+                speed = before + (after - before) * (k - i + 1) / (length + 1)
+                energy = power_kw(speed, turbine) / KWH_PER_MWH
+                interpolated.append(energy)
+            else:
+                pool = pools[hour_utc.month - 1]
+                if pool.fallback or pool.mean_energy_mwh is None:
+                    energy = annual_mean or 0.0
+                    fallback.append(energy)
+                else:
+                    energy = pool.mean_energy_mwh
+                month_filled.append(energy)
+            by_month[_month_key(hour_utc)].append(energy)
+        i = j
+
+    breakdown = GapFill(
+        interpolated_hours=len(interpolated),
+        interpolated_mwh=math.fsum(interpolated),
+        month_filled_hours=len(month_filled),
+        month_filled_mwh=math.fsum(month_filled),
+        fallback_hours=len(fallback),
+        fallback_mwh=math.fsum(fallback),
+        annual_mean_energy_mwh=annual_mean,
+        month_pools=pools,
+    )
+    return breakdown, dict(by_month)
 
 
 def _bins(valid: Sequence[_ValidHour]) -> tuple[WindSpeedBin, ...]:
@@ -203,7 +315,7 @@ def aggregate(
     mast: MastInfo,
     turbine: Turbine,
     site: SiteParams,
-    gap_policy: GapPolicy = GapPolicy.EXTRAPOLATE,
+    gap_policy: GapPolicy = GapPolicy.FILL,
 ) -> YieldResult:
     """Compute the yield from already cleaned hours."""
     start, end, hours = in_window(cleaning.hours)
@@ -219,6 +331,8 @@ def aggregate(
     valid_hours = len(valid)
     gross_measured = math.fsum(v.energy_mwh for v in valid)
     gross_extrapolated = extrapolate_gross(gross_measured, valid_hours)
+    gap_fill, filled_by_month = fill_gaps(valid, start, turbine)
+    gross_filled = gross_measured + gap_fill.filled_mwh
     counts = Counter(h.flag for h in hours)
     # Future rows lie outside the window; they are reported here so they stay visible.
     counts[QualityFlag.FUTURE_TIMESTAMP] += cleaning.future_rows
@@ -228,7 +342,7 @@ def aggregate(
     if not coverage_sufficient:
         warnings.append(
             f"coverage {coverage:.1%} is below {MIN_COVERAGE_FOR_EXTRAPOLATION:.0%}: "
-            "the extrapolated yield is not representative of a full year"
+            "the yield filled up to a full year is not representative"
         )
     if cleaning.future_rows:
         warnings.append(
@@ -246,8 +360,11 @@ def aggregate(
         gap_policy=gap_policy,
         gross_measured_mwh=gross_measured,
         gross_extrapolated_mwh=gross_extrapolated,
+        gross_filled_mwh=gross_filled,
         measured_only=energy_figures(gross_measured, site, turbine.rated_power_mw),
         extrapolated=energy_figures(gross_extrapolated, site, turbine.rated_power_mw),
+        filled=energy_figures(gross_filled, site, turbine.rated_power_mw),
+        gap_fill=gap_fill,
         mean_wind_speed_measured_ms=(
             math.fsum(v.speed_ms for v in valid) / valid_hours if valid else None
         ),
@@ -257,7 +374,7 @@ def aggregate(
         flag_counts=MappingProxyType({flag: counts.get(flag, 0) for flag in QualityFlag}),
         duplicates_resolved=cleaning.duplicates_resolved,
         rejected_rows=cleaning.rejected_rows,
-        monthly=_monthly(valid, start, end),
+        monthly=_monthly(valid, filled_by_month, start, end),
         bins=_bins(valid),
         wind_rose=_wind_rose(valid),
         hours=hours,
@@ -272,7 +389,7 @@ def compute_yield(
     mast: MastInfo,
     turbine: Turbine,
     site: SiteParams,
-    gap_policy: GapPolicy = GapPolicy.EXTRAPOLATE,
+    gap_policy: GapPolicy = GapPolicy.FILL,
     *,
     now: datetime | None = None,
 ) -> YieldResult:

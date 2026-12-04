@@ -16,10 +16,17 @@ type RawWindSpeed = float | int | str | None
 
 
 class GapPolicy(StrEnum):
-    """How missing hours are treated for the headline figure."""
+    """How missing hours are treated for the headline figure.
 
+    All three variants are always computed; the policy only selects the headline.
+    """
+
+    FILL = "fill"
+    """Interpolate short gaps, fill the rest with the calendar-month mean (default)."""
     EXTRAPOLATE = "extrapolate"
+    """Scale the measured sum by 8760 / valid hours (fills every gap with the annual mean)."""
     MEASURED_ONLY = "measured_only"
+    """Sum of measured hours only, no gap filling."""
 
 
 class QualityFlag(StrEnum):
@@ -226,11 +233,59 @@ class EnergyFigures:
 
 @dataclass(frozen=True, slots=True)
 class MonthlyYield:
-    """Gross measured energy per UTC calendar month (``YYYY-MM``) inside the window."""
+    """Gross energy per UTC calendar month (``YYYY-MM``) inside the window.
+
+    ``filled_*`` are the gap hours of this month and the energy the fill policy assigns
+    to them (interpolated plus month-filled); measured plus filled is the month's share of
+    the gap-filled gross energy.
+    """
 
     month: str
     valid_hours: int
     gross_measured_mwh: float
+    filled_hours: int = 0
+    filled_mwh: float = 0.0
+
+
+@dataclass(frozen=True, slots=True)
+class MonthPool:
+    """Valid hours of one calendar month (1-12) pooled across all years in the window.
+
+    ``mean_energy_mwh`` is the mean gross energy per valid hour of the pool, ``None`` when
+    the pool is empty. ``fallback`` is True when the pool is too small and gaps of this
+    calendar month were filled with the annual mean instead.
+    """
+
+    calendar_month: int
+    valid_hours: int
+    mean_energy_mwh: float | None
+    fallback: bool
+
+
+@dataclass(frozen=True, slots=True)
+class GapFill:
+    """Breakdown of the ``fill`` gap policy. Hours count gap hours of the window.
+
+    ``month_filled_*`` include the ``fallback_*`` hours that used the annual mean because
+    their calendar month had too few valid hours.
+    """
+
+    interpolated_hours: int
+    interpolated_mwh: float
+    month_filled_hours: int
+    month_filled_mwh: float
+    fallback_hours: int
+    fallback_mwh: float
+    annual_mean_energy_mwh: float | None
+    month_pools: tuple[MonthPool, ...]
+
+    @property
+    def filled_hours(self) -> int:
+        return self.interpolated_hours + self.month_filled_hours
+
+    @property
+    def filled_mwh(self) -> float:
+        return self.interpolated_mwh + self.month_filled_mwh
 
 
 @dataclass(frozen=True, slots=True)
@@ -276,8 +331,11 @@ class YieldResult:
     gap_policy: GapPolicy
     gross_measured_mwh: float
     gross_extrapolated_mwh: float
+    gross_filled_mwh: float
     measured_only: EnergyFigures
     extrapolated: EnergyFigures
+    filled: EnergyFigures
+    gap_fill: GapFill
     mean_wind_speed_measured_ms: float | None
     mean_wind_speed_hub_ms: float | None
     flag_counts: Mapping[QualityFlag, int]
@@ -289,7 +347,7 @@ class YieldResult:
     hours: tuple[CleanHour, ...] = field(repr=False)
     future_rows: int = 0
     coverage_sufficient: bool = True
-    """False when coverage is below the minimum for a trustworthy extrapolation."""
+    """False when coverage is below the minimum for a trustworthy gap filling."""
     warnings: tuple[str, ...] = ()
 
     @property
@@ -297,7 +355,9 @@ class YieldResult:
         """Figures selected by the configured gap policy."""
         if self.gap_policy is GapPolicy.MEASURED_ONLY:
             return self.measured_only
-        return self.extrapolated
+        if self.gap_policy is GapPolicy.EXTRAPOLATE:
+            return self.extrapolated
+        return self.filled
 
     @property
     def gross_mwh(self) -> float:

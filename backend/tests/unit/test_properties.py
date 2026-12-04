@@ -17,6 +17,7 @@ from windiq.core import (
     clean,
     compute_yield,
 )
+from windiq.core.aep import HOURS_PER_YEAR
 from windiq.core.power_curve import power_kw
 from windiq.core.uncertainty import Z_P75, Z_P90, Z_P99, exceedance
 from windiq.core.units import kmh_to_ms, ms_to_kmh
@@ -139,10 +140,45 @@ def test_energy_non_negative_and_p90_le_p50(
 ) -> None:
     site = SiteParams(shear_exponent=0.2, losses=Losses(avail, elec, wake), uncertainty=u)
     r = compute_yield(rows, MastInfo(100.0), turbine, site, policy)
-    for figures in (r.measured_only, r.extrapolated):
+    for figures in (r.measured_only, r.extrapolated, r.filled):
         assert figures.gross_mwh >= 0
         assert 0 <= figures.net_mwh <= figures.gross_mwh + 1e-9
         assert 0 <= figures.p90_mwh <= figures.p50_mwh
     assert r.gross_measured_mwh <= r.gross_extrapolated_mwh + 1e-9
+    assert r.gross_measured_mwh <= r.gross_filled_mwh + 1e-9
+    assert r.gap_fill.filled_hours == HOURS_PER_YEAR - r.valid_hours
+    assert r.gap_fill.fallback_hours <= r.gap_fill.month_filled_hours
+    assert sum(m.filled_hours for m in r.monthly) == r.gap_fill.filled_hours
+
+
+YEAR_START = datetime(2026, 1, 1, tzinfo=UTC)
+
+
+@settings(max_examples=20, deadline=None)
+@given(
+    monotone_turbines(),
+    st.lists(st.floats(0.0, 30.0, allow_nan=False), min_size=1, max_size=48),
+    st.sets(st.integers(0, HOURS_PER_YEAR - 1), max_size=300),
+    st.floats(0.0, 0.5),
+)
+def test_fill_bounds(turbine: Turbine, pattern: list[float], gaps: set[int], u: float) -> None:
+    """fill >= measured; fill == measured without gaps; P90 <= P50."""
+    site = SiteParams(shear_exponent=0.2, losses=Losses(0.03, 0.02, 0.06), uncertainty=u)
+    last = HOURS_PER_YEAR - 1
+    rows = [
+        raw(
+            timestamp=(YEAR_START + timedelta(hours=i)).isoformat(),
+            wind_speed=pattern[i % len(pattern)],
+        )
+        for i in range(HOURS_PER_YEAR)
+        if i not in gaps or i == last  # keep the newest hour so the window stays fixed
+    ]
+    r = compute_yield(rows, MastInfo(100.0), turbine, site)
+    assert r.window_start == YEAR_START
+    assert r.gross_filled_mwh >= r.gross_measured_mwh - 1e-9
+    assert 0 <= r.filled.p90_mwh <= r.filled.p50_mwh
+    if not gaps - {last}:
+        assert r.gross_filled_mwh == r.gross_measured_mwh
+        assert r.gap_fill.filled_hours == 0
     assert 0 <= r.coverage <= 1
     assert all(b.energy_mwh >= 0 for b in r.bins)
