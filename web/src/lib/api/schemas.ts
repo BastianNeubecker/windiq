@@ -18,7 +18,7 @@ export const calculationMeta = z.object({
   cause: z.string(),
   window_start: isoDateTime,
   window_end: isoDateTime,
-  gap_policy: z.enum(["extrapolate", "measured_only"]),
+  gap_policy: z.enum(["fill", "extrapolate", "measured_only"]),
   master_versions: z.record(z.string(), masterVersion),
   stale: z.boolean(),
   stale_since: isoDateTime.nullable(),
@@ -42,14 +42,29 @@ const energyFigures = z.object({
   capacity_factor: z.number(),
 });
 
+/** Breakdown of the gap policy "fill" (calculation method v2 and later). */
+const gapFill = z.object({
+  interpolated_hours: z.number().int(),
+  interpolated_mwh: z.number(),
+  month_filled_hours: z.number().int(),
+  month_filled_mwh: z.number(),
+  fallback_hours: z.number().int(),
+  fallback_mwh: z.number(),
+  annual_mean_energy_mwh: z.number().nullable().optional(),
+});
+
 export const yieldSchema = calculationMeta.extend({
   p50_mwh: z.number(),
   p90_mwh: z.number(),
   headline: energyFigures,
   measured_only: energyFigures,
   extrapolated: energyFigures,
+  /** Absent in snapshots computed before method v2. */
+  filled: energyFigures.nullable().optional(),
   gross_measured_mwh: z.number(),
   gross_extrapolated_mwh: z.number(),
+  gross_filled_mwh: z.number().nullable().optional(),
+  gap_fill: gapFill.nullable().optional(),
   hours_in_window: z.number().int(),
   hours_present: z.number().int(),
   valid_hours: z.number().int(),
@@ -76,6 +91,8 @@ export const monthlySchema = calculationMeta.extend({
       month: z.string().regex(/^\d{4}-\d{2}$/),
       valid_hours: z.number().int(),
       gross_measured_mwh: z.number(),
+      filled_hours: z.number().int().nullable().optional(),
+      filled_mwh: z.number().nullable().optional(),
     }),
   ),
 });
@@ -229,6 +246,7 @@ export const statusSchema = z.object({
 });
 
 export type YieldData = z.infer<typeof yieldSchema>;
+export type GapFillData = z.infer<typeof gapFill>;
 export type MonthlyData = z.infer<typeof monthlySchema>;
 export type WindRoseData = z.infer<typeof windRoseSchema>;
 export type PowerCurveData = z.infer<typeof powerCurveSchema>;

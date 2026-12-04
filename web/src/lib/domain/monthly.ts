@@ -6,6 +6,9 @@ export interface MonthRow {
   month: string; // YYYY-MM
   grossMwh: number;
   validHours: number;
+  /** Gap hours of the month and the energy the fill policy assigned to them (0 if not reported). */
+  filledHours: number;
+  filledMwh: number;
   partial: PartialKind;
 }
 
@@ -30,7 +33,14 @@ export function classifyMonths(
     let partial: PartialKind = null;
     if (start < ws) partial = "start";
     else if (end > we) partial = "current";
-    return { month: m.month, grossMwh: m.gross_measured_mwh, validHours: m.valid_hours, partial };
+    return {
+      month: m.month,
+      grossMwh: m.gross_measured_mwh,
+      validHours: m.valid_hours,
+      filledHours: m.filled_hours ?? 0,
+      filledMwh: m.filled_mwh ?? 0,
+      partial,
+    };
   });
 }
 

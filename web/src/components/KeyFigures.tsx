@@ -155,9 +155,11 @@ function DefaultFigures({ y }: { y: YieldData }) {
               <span className={s.secondUnit}>MWh/a</span>
             </p>
             <p className={s.secondSub}>
-              {y.gap_policy === "extrapolate"
-                ? tpl(de.kpi.grossSub, { hours: hoursLabel(y) })
-                : de.kpi.grossSubMeasured}
+              {y.gap_policy === "fill"
+                ? tpl(de.kpi.grossSubFill, { hours: hoursLabel(y) })
+                : y.gap_policy === "extrapolate"
+                  ? tpl(de.kpi.grossSub, { hours: hoursLabel(y) })
+                  : de.kpi.grossSubMeasured}
             </p>
           </div>
         </div>

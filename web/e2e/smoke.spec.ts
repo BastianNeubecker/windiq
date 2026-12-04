@@ -35,7 +35,7 @@ for (const r of ROLES) {
     await expect(page.getByRole("link", { name: r.label, exact: true })).toHaveAttribute("aria-current", "page");
     await expect(page.locator("h2").first()).toContainText(r.first);
     await expect(page.locator("main section[id]")).toHaveCount(8); // key figures + 7 sections
-    await expect(page.getByText("7.607").first()).toBeVisible();
+    await expect(page.getByText("7.596").first()).toBeVisible();
     await expect(page.locator("main h2 .visually-hidden").first()).toHaveText(/^02/);
     expect(errors).toEqual([]);
   });
@@ -43,8 +43,18 @@ for (const r of ROLES) {
 
 test("bank view leads with P90", async ({ page }) => {
   await page.goto("/?sicht=bank");
-  await expect(page.getByTestId("p90-hero")).toHaveText("6.632");
+  await expect(page.getByTestId("p90-hero")).toHaveText("6.622");
   await expect(page.getByRole("img", { name: /Überschreitungswerte/ })).toBeVisible();
+});
+
+test("derivation shows the gap filling and compares the gap rules", async ({ page }) => {
+  await page.goto("/?sicht=gutachter");
+  const table = page.getByRole("table", { name: "Vergleich der Lückenregeln" });
+  await expect(table).toBeVisible();
+  await expect(table.getByRole("row", { name: /Monatsmittel und Interpolation · verwendet/ })).toContainText("8.501");
+  await expect(table.getByRole("row", { name: /Jahresmittel/ })).toContainText("8.513");
+  await expect(page.getByText("Interpolation kurzer Lücken, 102 h").first()).toBeVisible();
+  await expect(page.locator("#methodik")).toContainText("Lücken bis 3 Stunden mit gültigen Nachbarstunden");
 });
 
 test("role switch works without JavaScript", async ({ browser }) => {
@@ -71,7 +81,7 @@ test("stale state shows banner and pill, keeps the last calculation", async ({ p
   await expect(page.getByTestId("stale-banner")).toContainText("Ergebnisstand veraltet");
   await expect(page.getByTestId("stale-banner")).toContainText("Seit 04.12.2026, 13:40 UTC als veraltet gemeldet");
   await expect(page.getByRole("link", { name: /veraltet seit 13:40 UTC/ }).first()).toBeAttached();
-  await expect(page.getByTestId("p50-value")).toHaveText("7.607");
+  await expect(page.getByTestId("p50-value")).toHaveText("7.596");
 });
 
 test("missing /runs endpoint hides only the runs table", async ({ page }) => {

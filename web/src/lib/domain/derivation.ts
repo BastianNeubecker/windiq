@@ -25,14 +25,15 @@ export interface Step {
 
 /**
  * Waterfall from measured gross energy to P90, built only from API values:
- * gross_measured → (+ gap extrapolation) → gross → losses (loss_chain) → P50 → (− uncertainty) → P90.
+ * gross_measured → (+ gap filling or extrapolation) → gross → losses (loss_chain) → P50 →
+ * (− uncertainty) → P90.
  */
 export function buildWaterfall(y: YieldData): Step[] {
   const h = y.headline;
   const measured = y.gross_measured_mwh;
   const steps: Step[] = [{ key: "measured", kind: "measured", value: measured, low: 0, high: measured }];
   const gap = h.gross_mwh - measured;
-  if (y.gap_policy === "extrapolate") {
+  if (y.gap_policy !== "measured_only") {
     steps.push({ key: "gap", kind: "gap", value: gap, low: Math.min(measured, h.gross_mwh), high: Math.max(measured, h.gross_mwh) });
   }
   steps.push({ key: "gross", kind: "total", value: h.gross_mwh, low: 0, high: h.gross_mwh });
@@ -65,4 +66,27 @@ export function axisScale(max: number, target = 4): { ticks: number[]; top: numb
   const ticks: number[] = [];
   for (let v = 0; v <= max + 1e-9; v += step) ticks.push(Math.round(v * 1e6) / 1e6);
   return { ticks, top: Math.max(max * 1.08, ticks[ticks.length - 1]!) };
+}
+
+export interface GapRuleRow {
+  key: "measured_only" | "extrapolated" | "filled";
+  grossMwh: number;
+  p50Mwh: number;
+  used: boolean;
+}
+
+/**
+ * The three gap rules side by side (raw sum, annual mean, month mean with interpolation).
+ * Empty for calculations before method v2, which carry no `filled` figures.
+ */
+export function gapRuleComparison(y: YieldData): GapRuleRow[] {
+  if (!y.filled) return [];
+  const used = { measured_only: "measured_only", extrapolate: "extrapolated", fill: "filled" }[y.gap_policy];
+  return (
+    [
+      ["measured_only", y.measured_only],
+      ["extrapolated", y.extrapolated],
+      ["filled", y.filled],
+    ] as const
+  ).map(([key, f]) => ({ key, grossMwh: f.gross_mwh, p50Mwh: f.p50_mwh, used: key === used }));
 }

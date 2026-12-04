@@ -4,6 +4,12 @@ import { fmtNumber, tpl } from "@/lib/format";
 
 const ENTITY: Record<string, string> = { mast: "Messmast", site: "Standort", turbine: "Anlage" };
 
+const GAP_POLICY: Record<string, string> = {
+  fill: "Monatsmittel und Interpolation",
+  extrapolate: "Jahresmittel",
+  measured_only: "nur Messwerte",
+};
+
 function causeKey(cause: string): string {
   return cause.split(":")[0]!.trim();
 }
@@ -14,6 +20,7 @@ const CAUSE_LABEL: Record<string, string> = {
   master_data_changed: "Stammdaten geändert",
   gap_policy_changed: "Lückenregel geändert",
   calculation_changed: "Rechenverfahren geändert",
+  method_changed: "Rechenverfahren geändert",
   inputs_changed: "Jahresfenster verschoben",
   initial: "Erstberechnung",
 };
@@ -56,6 +63,20 @@ export function describeChange(e: Pick<ChangelogEntry, "cause" | "causes" | "det
         })
         .filter((p): p is string => p !== null);
       if (parts.length) details.push(`${parts.join(", ")}.`);
+    }
+    if (k === "method_changed" || k === "calculation_changed") {
+      const m = e.details.method_change;
+      const r = typeof m === "object" && m !== null ? (m as Record<string, unknown>) : {};
+      const from = num(r.from_version);
+      const to = num(r.to_version);
+      if (from !== null && to !== null) details.push(tpl(de.changelog.method, { from, to }));
+    }
+    if (k === "gap_policy_changed") {
+      const g = e.details.gap_policy_change;
+      const r = typeof g === "object" && g !== null ? (g as Record<string, unknown>) : {};
+      const from = GAP_POLICY[String(r.from)];
+      const to = GAP_POLICY[String(r.to)];
+      if (from && to) details.push(tpl(de.changelog.gapPolicy, { from, to }));
     }
   }
   const label = keys.length > 1 ? de.changelog.multiple : (CAUSE_LABEL[keys[0]!] ?? de.changelog.causes.unknown!);
