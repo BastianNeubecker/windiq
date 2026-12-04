@@ -40,6 +40,7 @@ from windiq.core import QualityFlag
 from windiq.core import RawMeasurement as CoreMeasurement
 from windiq.core.quality import assess, is_future, parse_utc, precedence_key
 from windiq.db.models import IngestRun, MasterDataSnapshot, Measurement, MeasurementRevision
+from windiq.logging import scrub_text
 from windiq.sources.base import MasterData, MeasurementSource, RawMeasurement
 from windiq.sources.windiq_api import RequestStats
 
@@ -505,9 +506,8 @@ def _http_counters(source: object) -> dict[str, Any]:
 
 
 def _truncate(message: str) -> str:
-    return (
-        message if len(message) <= MAX_ERROR_MESSAGE_LENGTH else message[:MAX_ERROR_MESSAGE_LENGTH]
-    )
+    # Mask before cutting: a secret straddling the cut would leave an unmatchable prefix.
+    return scrub_text(message)[:MAX_ERROR_MESSAGE_LENGTH]
 
 
 def _last_full_sync(session: Session) -> datetime | None:

@@ -456,7 +456,7 @@ def _safe_error(message: str | None) -> str | None:
     # upstream exception text (defence in depth: this column is served publicly).
     if message is None:
         return None
-    return scrub_text(message[:MAX_ERROR_MESSAGE_LENGTH])
+    return scrub_text(message)[:MAX_ERROR_MESSAGE_LENGTH]
 
 
 @api_router.get(
