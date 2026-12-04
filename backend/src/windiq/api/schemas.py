@@ -270,21 +270,53 @@ _VERSION_DESCRIPTION = (
 
 
 class RunSummary(_Model):
+    """One worker cycle (ingest sync plus calculation step)."""
+
     id: int
     started_at: datetime
-    finished_at: datetime | None
-    status: str
-    sync_mode: str | None
+    finished_at: datetime | None = Field(description="None while the cycle is running")
+    duration_s: float | None = Field(
+        default=None, description="finished_at - started_at in seconds; None while running"
+    )
+    status: str = Field(description="running | ok | partial (rows rejected) | failed")
+    trigger: str | None = Field(
+        default=None, description="What started the cycle, e.g. worker, initial, reconcile"
+    )
+    sync_mode: str | None = Field(description="incremental | full; None if not determined")
     rows_seen: int
     rows_new: int
     rows_revised: int
     rows_rejected: int
+    http_requests: int = Field(description="HTTP attempts against the source, incl. retries")
+    http_errors: int
+    retries: int
+    calculation_status: str | None = Field(
+        description="Outcome of the calculation step; None if it did not run (yet)"
+    )
+    error_message: str | None = Field(
+        description="Sync error, truncated, with secrets, tokens and URL passwords masked"
+    )
+    calculation_error: str | None = Field(
+        description="Calculation error, truncated, with secrets masked"
+    )
+
+
+class RunsSummary24h(_Model):
+    """Totals over finished cycles started in the last 24 h (same basis as ``/status``)."""
+
+    runs: int
+    failed: int = Field(description="Cycles whose sync or calculation step failed")
     http_requests: int
     http_errors: int
     retries: int
-    calculation_status: str | None
-    error_message: str | None
-    calculation_error: str | None
+    new_calculations: int = Field(description="Yield snapshots computed in the last 24 h")
+
+
+class RunsResponse(_Model):
+    """Most recent worker cycles, newest first, plus 24 h totals."""
+
+    items: list[RunSummary]
+    summary_24h: RunsSummary24h
 
 
 class StatusThresholds(_Model):

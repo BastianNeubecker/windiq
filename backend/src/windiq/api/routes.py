@@ -13,22 +13,27 @@ from sqlalchemy.orm import Session, sessionmaker
 from windiq.api import schemas
 from windiq.api.health import (
     CONSECUTIVE_FAILURES_DEGRADED,
+    ERROR_WINDOW,
     MEASUREMENT_AGE_DEGRADED,
     MIN_COVERAGE_FOR_EXTRAPOLATION,
     NO_SUCCESS_DOWN,
     STALE_AFTER,
     Health,
     assess_health,
+    count_runs,
 )
 from windiq.core.models import VALID_FLAGS, QualityFlag
-from windiq.db.models import Calculation, MasterDataSnapshot, Measurement
+from windiq.db.models import Calculation, IngestRun, MasterDataSnapshot, Measurement
 from windiq.db.session import check_database
+from windiq.ingest.service import MAX_ERROR_MESSAGE_LENGTH
+from windiq.logging import scrub_text
 from windiq.sources.base import RawMast, RawSite, RawTurbine
 
 __all__ = [
     "DEFAULT_MEASUREMENT_SPAN",
     "MAX_MEASUREMENT_ROWS",
     "MAX_MEASUREMENT_SPAN",
+    "MAX_RUNS_LIMIT",
     "api_router",
     "ops_router",
 ]
@@ -41,6 +46,8 @@ MAX_MEASUREMENT_ROWS = int(MAX_MEASUREMENT_SPAN.total_seconds() // 3600) + 48
 
 DEFAULT_MEASUREMENT_SPAN = timedelta(days=7)
 MAX_LIST_LIMIT = 1000
+MAX_RUNS_LIMIT = 100
+DEFAULT_RUNS_LIMIT = 20
 
 _NO_CALCULATION = "no calculation available yet; the first sync may still be running"
 _VALID = sorted(f.value for f in VALID_FLAGS)
@@ -423,10 +430,69 @@ def get_status(request: Request, response: Response, now: NowDep) -> dict[str, A
 
 
 def _run_summary(h: Health) -> dict[str, Any] | None:
-    run = h.last_run
-    if run is None:
+    return _serialize_run(h.last_run) if h.last_run is not None else None
+
+
+_RUN_COLUMNS = tuple(
+    c
+    for c in schemas.RunSummary.model_fields
+    if c not in {"duration_s", "error_message", "calculation_error"}
+)
+
+
+def _serialize_run(run: IngestRun) -> dict[str, Any]:
+    """Shared by ``/status`` (``last_run``) and ``/runs``; error texts are masked again."""
+    out = {c: getattr(run, c) for c in _RUN_COLUMNS}
+    out["duration_s"] = (
+        (run.finished_at - run.started_at).total_seconds() if run.finished_at else None
+    )
+    out["error_message"] = _safe_error(run.error_message)
+    out["calculation_error"] = _safe_error(run.calculation_error)
+    return out
+
+
+def _safe_error(message: str | None) -> str | None:
+    # Written truncated by the worker; mask secrets here too in case one slipped into an
+    # upstream exception text (defence in depth: this column is served publicly).
+    if message is None:
         return None
-    return {c: getattr(run, c) for c in schemas.RunSummary.model_fields}
+    return scrub_text(message[:MAX_ERROR_MESSAGE_LENGTH])
+
+
+@api_router.get(
+    "/runs",
+    response_model=schemas.RunsResponse,
+    summary="Recent worker cycles",
+    tags=["operations"],
+)
+def get_runs(
+    session: SessionDep,
+    now: NowDep,
+    limit: Annotated[
+        int, Query(ge=1, le=MAX_RUNS_LIMIT, description="Maximum runs to return")
+    ] = DEFAULT_RUNS_LIMIT,
+) -> dict[str, Any]:
+    """The most recent ``limit`` ingest runs (newest first, including a running one) and
+    totals over the finished runs of the last 24 h, on the same basis as ``/status``."""
+    runs = session.scalars(
+        select(IngestRun).order_by(IngestRun.started_at.desc(), IngestRun.id.desc()).limit(limit)
+    )
+    since = now - ERROR_WINDOW
+    counters = count_runs(session, since)
+    new_calculations = session.scalar(
+        select(func.count(Calculation.id)).where(Calculation.computed_at >= since)
+    )
+    return {
+        "items": [_serialize_run(r) for r in runs],
+        "summary_24h": {
+            "runs": counters.runs,
+            "failed": counters.failed,
+            "http_requests": counters.http_requests,
+            "http_errors": counters.http_errors,
+            "retries": counters.retries,
+            "new_calculations": int(new_calculations or 0),
+        },
+    }
 
 
 @ops_router.get("/healthz", response_model=schemas.Liveness, summary="Liveness")

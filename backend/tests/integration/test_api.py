@@ -22,7 +22,7 @@ from windiq.api.health import (
 from windiq.calc import run_calculation
 from windiq.config import Settings
 from windiq.core import GapPolicy
-from windiq.db.models import Measurement
+from windiq.db.models import IngestRun, Measurement
 from windiq.ingest import run_ingest
 from windiq.sources import SourceUnavailableError
 
@@ -339,6 +339,7 @@ def test_openapi_documents_endpoints(make_client: Callable[..., TestClient]) -> 
         "/api/v1/changelog",
         "/api/v1/measurements",
         "/api/v1/status",
+        "/api/v1/runs",
         "/healthz",
         "/readyz",
     ):
@@ -418,6 +419,7 @@ def test_read_endpoints_are_cacheable_and_compressed(
     big = client.get("/api/v1/measurements", headers={"Accept-Encoding": "gzip"})
     assert big.headers["content-encoding"] == "gzip"
     assert client.get("/api/v1/status").headers["cache-control"] == "no-store"
+    assert client.get("/api/v1/runs").headers["cache-control"] == "no-store"
     assert client.get("/healthz").headers["cache-control"] == "no-store"
 
 
@@ -427,3 +429,102 @@ def test_errors_are_not_cached(
     response = make_client().get("/api/v1/yield")
     assert response.status_code == 503
     assert response.headers["cache-control"] == "no-store"
+
+
+def test_runs_newest_first_with_24h_summary(
+    factory: sessionmaker[Session], source: FakeSource, make_client: Callable[..., TestClient]
+) -> None:
+    with factory() as s, s.begin():  # an old run outside the 24 h window
+        s.add(
+            IngestRun(
+                started_at=T0 - timedelta(days=2),
+                finished_at=T0 - timedelta(days=2) + timedelta(seconds=3),
+                status="ok",
+                trigger="worker",
+                http_requests=7,
+            )
+        )
+    seed(factory, source)
+    fail_run(factory, source, T0 + timedelta(minutes=5))
+    client = make_client(T0 + timedelta(minutes=6))
+
+    response = client.get("/api/v1/runs")
+    assert response.status_code == 200
+    body = response.json()
+    items = body["items"]
+    assert [r["status"] for r in items] == ["failed", "ok", "ok"]
+    assert items[0]["started_at"] == "2026-01-04T00:05:00Z"
+    assert items[0]["error_message"].startswith("SourceUnavailableError")
+    assert items[0]["duration_s"] == 0
+    assert items[2]["duration_s"] == 3
+    assert items[1]["trigger"]
+    assert items[1]["sync_mode"] in ("incremental", "full")
+    # One shared type: /status ``last_run`` has exactly the same fields as an item.
+    status = client.get("/api/v1/status").json()
+    assert status["last_run"] == items[0]
+
+    summary = body["summary_24h"]
+    assert set(summary) == {
+        "runs",
+        "failed",
+        "http_requests",
+        "http_errors",
+        "retries",
+        "new_calculations",
+    }
+    assert (summary["runs"], summary["failed"], summary["new_calculations"]) == (2, 1, 1)
+    assert summary["runs"] == status["runs_24h"]
+    assert summary["failed"] == status["failed_runs_24h"]
+    assert summary["http_requests"] == status["http_requests_24h"]
+    assert summary["retries"] == status["retries_24h"]
+
+
+def test_runs_limit_and_running_run(
+    factory: sessionmaker[Session], make_client: Callable[..., TestClient]
+) -> None:
+    with factory() as s, s.begin():
+        for i in range(25):
+            s.add(IngestRun(started_at=T0 + timedelta(minutes=i), status="ok", trigger="worker"))
+        s.add(IngestRun(started_at=T0 + timedelta(minutes=30), status="running", trigger="worker"))
+    client = make_client(T0 + timedelta(minutes=31))
+
+    items = client.get("/api/v1/runs").json()["items"]
+    assert len(items) == 20
+    assert items[0]["status"] == "running"
+    assert items[0]["finished_at"] is None
+    assert items[0]["duration_s"] is None
+    started = [r["started_at"] for r in items]
+    assert started == sorted(started, reverse=True)
+    assert len(client.get("/api/v1/runs?limit=100").json()["items"]) == 26
+    assert len(client.get("/api/v1/runs?limit=1").json()["items"]) == 1
+    for bad in ("0", "101", "x"):
+        response = client.get(f"/api/v1/runs?limit={bad}")
+        assert response.status_code == 422, bad
+        assert response.headers["cache-control"] == "no-store"
+
+
+def test_runs_mask_secrets_in_error_messages(
+    factory: sessionmaker[Session], make_client: Callable[..., TestClient]
+) -> None:
+    leak = (
+        "ConnectError: postgresql://windiq:hunter2pass@db:5432/x "
+        "Authorization: Bearer abc.def-ghi " + "x" * 5000
+    )
+    with factory() as s, s.begin():
+        s.add(
+            IngestRun(
+                started_at=T0,
+                finished_at=T0 + timedelta(seconds=1),
+                status="failed",
+                trigger="worker",
+                error_message=leak,
+                calculation_error="token Bearer zzz.yyy",
+            )
+        )
+    item = make_client().get("/api/v1/runs").json()["items"][0]
+    for text in (item["error_message"], item["calculation_error"]):
+        assert "hunter2pass" not in text
+        assert "abc.def-ghi" not in text
+        assert "zzz.yyy" not in text
+        assert "[REDACTED]" in text
+    assert len(item["error_message"]) <= 2000

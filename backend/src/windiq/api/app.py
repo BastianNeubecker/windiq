@@ -25,7 +25,7 @@ CACHE_CONTROL = "public, max-age=60"
 """Successful read responses may be cached briefly; data changes at most every sync."""
 
 GZIP_MIN_BYTES = 1024
-_UNCACHED_PATHS = frozenset({"/api/v1/status"})
+_UNCACHED_PATHS = frozenset({"/api/v1/status", "/api/v1/runs"})
 
 _log = structlog.get_logger(__name__)
 
