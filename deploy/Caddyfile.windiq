@@ -6,7 +6,7 @@
 # - No global options here: they belong to the neubecker-web project.
 # - Upstreams are reached over the dedicated docker network windiq_edge (only Caddy, fixed at
 #   172.31.250.2, and WindIQ are on it; deploy.sh attaches Caddy) under fixed aliases:
-#   windiq-api:8000 (FastAPI) and, once the frontend exists, windiq-web:3000 (Next.js).
+#   windiq-api:8000 (FastAPI) and windiq-web:3000 (Next.js).
 # - TLS is automatic (DNS windiq.neubecker.dev -> this host, 80/443 open).
 # - X-Forwarded-For is overwritten with exactly one value (the client IP); uvicorn trusts it
 #   only from 172.31.250.2 (FORWARDED_ALLOW_IPS in docker-compose.prod.yml).
@@ -14,7 +14,7 @@
 windiq.neubecker.dev {
 	encode zstd gzip
 
-	# Read-only JSON API and (later) a frontend: no large request bodies.
+	# Read-only JSON API and a frontend without forms: no large request bodies.
 	request_body {
 		max_size 64KB
 	}
@@ -45,18 +45,19 @@ windiq.neubecker.dev {
 		}
 	}
 
-	# Frontend slot. TEMPORARY until the Next.js app is deployed; then replace the body with:
-	#   reverse_proxy windiq-web:3000 { header_up X-Forwarded-For {client_ip} }
+	# Everything else is the Next.js frontend. It sends its own CSP (with a per-request nonce
+	# and frame-ancestors 'none'), so the fallback above does not apply to its pages.
 	handle {
-		header Content-Type "text/plain; charset=utf-8"
-		header Cache-Control "no-store"
-		header Retry-After "3600"
-		respond <<TXT
-			WindIQ - Frontend folgt.
-
-			API:    https://windiq.neubecker.dev/api/v1/status
-			Docs:   https://windiq.neubecker.dev/docs
-			TXT 503
+		reverse_proxy windiq-web:3000 {
+			header_up X-Forwarded-For {client_ip}
+			header_up X-Real-IP {client_ip}
+			lb_try_duration 10s
+			lb_try_interval 250ms
+			transport http {
+				dial_timeout 5s
+				response_header_timeout 30s
+			}
+		}
 	}
 
 	log {

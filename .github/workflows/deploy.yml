@@ -22,7 +22,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  IMAGE: ghcr.io/bastianneubecker/windiq-backend
+  IMAGE_PREFIX: ghcr.io/bastianneubecker/windiq
   DEPLOY_HOST: 100.100.101.1
   DEPLOY_USER: deploy
   APP_URL: https://windiq.neubecker.dev
@@ -84,7 +84,7 @@ jobs:
           echo "Deploy candidate: ${sha}" >> "$GITHUB_STEP_SUMMARY"
 
   build:
-    name: Build & push image
+    name: Build & push image (${{ matrix.component }})
     needs: gate
     if: needs.gate.outputs.deploy == 'true'
     runs-on: ubuntu-latest
@@ -92,8 +92,11 @@ jobs:
     permissions:
       contents: read
       packages: write
-    outputs:
-      tag: ${{ needs.gate.outputs.sha }}
+    # Backend and web share the tag (the gated SHA); deploy.sh rolls both out and back together.
+    strategy:
+      fail-fast: true
+      matrix:
+        component: [backend, web]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -111,6 +114,7 @@ jobs:
         env:
           SHA: ${{ needs.gate.outputs.sha }}
           SOURCE: ${{ github.server_url }}/${{ github.repository }}
+          IMAGE: ${{ env.IMAGE_PREFIX }}-${{ matrix.component }}
         run: |
           {
             echo "tags<<EOF"
@@ -125,14 +129,14 @@ jobs:
           } >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          context: backend
+          context: ${{ matrix.component }}
           platforms: linux/amd64
           push: true
           provenance: false
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha,scope=backend
-          cache-to: type=gha,scope=backend,mode=max
+          cache-from: type=gha,scope=${{ matrix.component }}
+          cache-to: type=gha,scope=${{ matrix.component }},mode=max
 
   deploy:
     name: Deploy to production
@@ -188,7 +192,7 @@ jobs:
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GHCR_USER: ${{ github.actor }}
-          TAG: ${{ needs.build.outputs.tag }}
+          TAG: ${{ needs.gate.outputs.sha }}
         run: |
           # shellcheck disable=SC2029 # GHCR_USER/TAG expand on the runner on purpose
           # The token travels via stdin only; the registry login is removed again afterwards.
@@ -228,3 +232,19 @@ jobs:
           }
           check /readyz
           check /api/v1/status
+      - name: Frontend renders the live result
+        run: |
+          # 200 alone is not enough: the page also answers 200 with an error state when the
+          # backend is unreachable. The P50 label only appears with a rendered calculation.
+          for i in $(seq 1 10); do
+            if curl -fsS --max-time 15 "${APP_URL}/" -o /tmp/index.html \
+              && grep -qF 'P50 · Jahresertrag nach Verlusten' /tmp/index.html \
+              && ! grep -qF 'data-testid="page-error"' /tmp/index.html; then
+              echo "OK /: P50 rendered"
+              exit 0
+            fi
+            echo "retry ${i} for /"
+            sleep 6
+          done
+          echo "::error::/ did not render the P50 result"
+          exit 1
