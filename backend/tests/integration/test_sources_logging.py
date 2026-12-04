@@ -146,3 +146,16 @@ def test_release_is_bound_on_every_line(log_stream: io.StringIO) -> None:
     lines = [json.loads(line) for line in log_stream.getvalue().splitlines()]
     assert [line["event"] for line in lines] == ["from_structlog", "from stdlib"]
     assert all(line["release"] == release for line in lines)
+
+
+def test_stored_error_is_masked_before_truncation() -> None:
+    from windiq.ingest.service import MAX_ERROR_MESSAGE_LENGTH, _truncate
+
+    secret = "straddling-secret-value"
+    register_secret(secret)
+    # The secret starts just before the cut, so truncating first would keep a raw prefix.
+    message = "x" * (MAX_ERROR_MESSAGE_LENGTH - 5) + secret
+    stored = _truncate(message)
+    assert len(stored) <= MAX_ERROR_MESSAGE_LENGTH
+    assert secret[:5] not in stored[-10:]
+    assert REDACTED[:5] in stored

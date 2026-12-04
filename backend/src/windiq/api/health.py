@@ -18,12 +18,15 @@ from windiq.db.models import Calculation, IngestRun, Measurement
 
 __all__ = [
     "CONSECUTIVE_FAILURES_DEGRADED",
+    "ERROR_WINDOW",
     "MEASUREMENT_AGE_DEGRADED",
     "MIN_COVERAGE_FOR_EXTRAPOLATION",
     "NO_SUCCESS_DOWN",
     "STALE_AFTER",
     "Health",
+    "RunCounters",
     "assess_health",
+    "count_runs",
 ]
 
 MEASUREMENT_AGE_DEGRADED = timedelta(hours=2)
@@ -70,6 +73,31 @@ class Health:
         return self.http_errors_24h / self.http_requests_24h
 
 
+@dataclass(frozen=True, slots=True)
+class RunCounters:
+    """Finished cycles started since some moment, with their HTTP totals."""
+
+    runs: int = 0
+    failed: int = 0
+    http_requests: int = 0
+    http_errors: int = 0
+    retries: int = 0
+
+
+def count_runs(session: Session, since: datetime) -> RunCounters:
+    """Aggregate finished cycles with ``started_at >= since`` (one indexed query)."""
+    row = session.execute(
+        select(
+            func.count(IngestRun.id),
+            func.count(IngestRun.id).filter(_cycle_failed()),
+            func.coalesce(func.sum(IngestRun.http_requests), 0),
+            func.coalesce(func.sum(IngestRun.http_errors), 0),
+            func.coalesce(func.sum(IngestRun.retries), 0),
+        ).where(IngestRun.started_at >= since, IngestRun.status != "running")
+    ).one()
+    return RunCounters(*(int(v) for v in row))
+
+
 def _cycle_failed() -> ColumnElement[bool]:
     return or_(IngestRun.status == "failed", IngestRun.calculation_status == "failed")
 
@@ -104,23 +132,12 @@ def assess_health(session: Session, now: datetime) -> Health:
         )
     )
 
-    since = now - ERROR_WINDOW
-    row = session.execute(
-        select(
-            func.count(IngestRun.id),
-            func.count(IngestRun.id).filter(_cycle_failed()),
-            func.coalesce(func.sum(IngestRun.http_requests), 0),
-            func.coalesce(func.sum(IngestRun.http_errors), 0),
-            func.coalesce(func.sum(IngestRun.retries), 0),
-        ).where(IngestRun.started_at >= since, finished)
-    ).one()
-    (
-        health.runs_24h,
-        health.failed_runs_24h,
-        health.http_requests_24h,
-        health.http_errors_24h,
-        health.retries_24h,
-    ) = (int(v) for v in row)
+    counters = count_runs(session, now - ERROR_WINDOW)
+    health.runs_24h = counters.runs
+    health.failed_runs_24h = counters.failed
+    health.http_requests_24h = counters.http_requests
+    health.http_errors_24h = counters.http_errors
+    health.retries_24h = counters.retries
     health.calculation = session.scalars(
         select(Calculation).order_by(Calculation.id.desc()).limit(1)
     ).first()

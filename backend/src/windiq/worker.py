@@ -41,7 +41,8 @@ from windiq.core import GapPolicy
 from windiq.db.models import IngestRun
 from windiq.db.session import make_engine, make_session_factory
 from windiq.ingest import FULL_RESYNC_INTERVAL, fail_orphaned_runs, run_ingest, worker_lock
-from windiq.logging import configure_logging
+from windiq.ingest.service import MAX_ERROR_MESSAGE_LENGTH
+from windiq.logging import configure_logging, scrub_text
 from windiq.observability import init_sentry
 from windiq.sources import MeasurementSource, WindIQApiClient
 
@@ -315,7 +316,7 @@ def _record_calculation(
             .values(
                 calculation_status=status,
                 calculation_id=calculation_id,
-                calculation_error=error[:2000] if error else None,
+                calculation_error=(scrub_text(error)[:MAX_ERROR_MESSAGE_LENGTH] if error else None),
             )
         )
 

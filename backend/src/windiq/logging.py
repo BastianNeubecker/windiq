@@ -19,7 +19,7 @@ from typing import IO, Any
 import structlog
 from structlog.typing import EventDict, Processor, WrappedLogger
 
-__all__ = ["REDACTED", "configure_logging", "redact", "register_secret"]
+__all__ = ["REDACTED", "configure_logging", "redact", "register_secret", "scrub_text"]
 
 REDACTED = "[REDACTED]"
 
@@ -75,6 +75,15 @@ def _scrub_text(text: str, secrets: Iterable[str]) -> str:
             text = text.replace(secret, REDACTED)
     text = _BEARER.sub(rf"\1 {REDACTED}", text)
     return _URL_PASSWORD.sub(rf"\1{REDACTED}\2", text)
+
+
+def scrub_text(text: str) -> str:
+    """Mask registered secrets, bearer tokens and URL passwords in ``text``.
+
+    The same masking the log processor applies, for free text leaving the process
+    by other routes (e.g. stored error messages served by the API).
+    """
+    return _scrub_text(text, _current_secrets())
 
 
 def _scrub(value: Any, secrets: tuple[str, ...]) -> Any:
