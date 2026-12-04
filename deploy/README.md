@@ -9,13 +9,15 @@ also serves other production sites. Everything for WindIQ lives in `/opt/windiq`
 Internet ──443──> Caddy (neubecker-web-caddy-1, /opt/neubecker-web, shared, automatic TLS)
                     │  docker network windiq_edge (172.31.250.0/28: Caddy at .2 + WindIQ only)
                     ├─ /api/*, /healthz, /readyz, /docs, /openapi.json ─> windiq-api:8000
-                    └─ everything else ─> 503 "Frontend folgt" (later: windiq-web:3000)
+                    └─ everything else ─> windiq-web:3000 (Next.js)
 
 /opt/windiq (compose project "windiq", network windiq_internal)
   postgres  postgres:17-alpine, volume windiq_pgdata, no host port        256 MB
   migrate   alembic upgrade head (one-shot, before every rollout)          256 MB
   api       uvicorn, healthcheck on /readyz                                256 MB
   worker    python -m windiq.worker (sync every 300 s), healthcheck --check 256 MB
+  web       Next.js standalone (node server.js), healthcheck on /health;   256 MB
+            on internal (calls http://api:8000) and edge (alias windiq-web)
   vector    log shipper: fluentd driver of the above -> Better Stack           64 MB
             (127.0.0.1:24224 only, own network, see docs/operations.md "Logs")
 ```
@@ -33,7 +35,8 @@ Internet ──443──> Caddy (neubecker-web-caddy-1, /opt/neubecker-web, shar
   `deploy.sh` still re-attaches Caddy idempotently on every deploy as a safety net.
 
 - One image `ghcr.io/bastianneubecker/windiq-backend:<git sha>` (plus `main`) for api, worker
-  and migrate. Containers run read-only, non-root, all capabilities dropped; logs go through
+  and migrate, and `ghcr.io/bastianneubecker/windiq-web:<git sha>` for web, built from the same
+  commit and always deployed and rolled back with the same tag. Containers run read-only, non-root, all capabilities dropped; logs go through
   the `fluentd` driver to `vector` (Better Stack) with a local dual-logging copy, 3 x 10 MB per
   container.
 - `.github/workflows/deploy.yml` runs only for `main` and only after CI passed for that exact
@@ -41,21 +44,23 @@ Internet ──443──> Caddy (neubecker-web-caddy-1, /opt/neubecker-web, shar
   to `main` (skipped if `main` has moved on meanwhile; the newer commit deploys), or by manual
   dispatch on `main`, which first checks via the API that CI succeeded for the SHA. The
   `production` environment additionally only accepts deployments from `main`. Then: build
-  and push the image for that SHA → deploy (joins the tailnet as `tag:ci`,
+  and push both images for that SHA → deploy (joins the tailnet as `tag:ci`,
   SSH to `deploy@100.100.101.1`, copies `docker-compose.prod.yml`, `Caddyfile.windiq`,
-  `vector.yaml`, `deploy.sh`, `backup.sh`, runs `deploy.sh <sha>`) → smoke test of `/readyz` and `/api/v1/status`.
+  `vector.yaml`, `deploy.sh`, `backup.sh`, runs `deploy.sh <sha>`) → smoke test of `/readyz`, `/api/v1/status` and `/` (must
+  contain the rendered P50 label, not the error state).
   Runs are serialised (concurrency group `production`, never cancelled).
 - `deploy.sh`: ensure `windiq_edge` + Caddy attachment → install the Caddy site block (see
   "Caddy") → pull → vector up (failure only warns) → postgres up → migrate →
-  `up -d` → wait up to 90 s until **api and worker** are `healthy`, then 20 s more in which
-  neither may turn unhealthy or restart. On failure it starts the previous tag again (same
-  checks) and fails the job. Images are pruned (newest 3 kept) only after a release passed.
+  `up -d` → wait up to 90 s until **api, worker and web** are `healthy`, then 20 s more in which
+  none may turn unhealthy or restart. On failure it starts the previous tag again for backend
+  and web together (same checks) and fails the job. A previous tag from before the frontend has
+  no web image; it is then started without `web` (pages answer 502, the API keeps working). Images are pruned (newest 3 kept) only after a release passed.
   Worker health: the loop writes a deadline to `/tmp/windiq-worker.alive` before every cycle
   (30 min budget) and pause; `python -m windiq.worker --check` fails once it has passed.
   Note: images built before this check existed have no `--check`, so rolling back to them
   reports the worker as unhealthy.
-- Frontend slot: the commented `web` service in `docker-compose.prod.yml` and the fallback
-  `handle` in `Caddyfile.windiq`.
+- Frontend: `web/` (see `web/README.md`). It sends its own security headers and a CSP with a
+  per-request nonce; Caddy adds HSTS and the same baseline headers.
 
 ## Secrets
 
@@ -81,7 +86,8 @@ docker compose ps            # .env sets COMPOSE_FILE and IMAGE_TAG, no flags ne
 
 **Deploy**: merge to `main`, or `gh workflow run deploy.yml` (Actions → Deploy → Run workflow).
 
-**Rollback** to any image still on the host (`docker image ls ghcr.io/bastianneubecker/windiq-backend`)
+**Rollback** to any image still on the host (`docker image ls ghcr.io/bastianneubecker/windiq-backend`,
+`.../windiq-web`; the tags are the same)
 or in GHCR (needs `docker login ghcr.io` first while the package is private):
 
 ```bash
@@ -96,6 +102,7 @@ release (expand first, drop later).
 ```bash
 docker compose logs -f --tail 100 worker     # JSON lines; look for cycle_finished / cycle_failed
 docker compose logs -f --tail 100 api
+docker compose logs -f --tail 100 web        # JSON lines for failed API requests
 docker logs --tail 50 neubecker-web-caddy-1  # access log of the proxy (all sites)
 ```
 

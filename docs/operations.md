@@ -13,8 +13,10 @@ There are three checks plus error tracking. Each one answers a different questio
 **Public status page:** <https://windiq-status.betteruptime.com> ("WindIQ Live-Ertragsrechnung",
 resources "API", "Datenabruf (Worker)", "Datenaktualität").
 
-The site root is not monitored yet: it returns 503 on purpose until the frontend ships. Add a
-monitor (and a status page resource "Web-App") when the `web` service exists.
+The site root (`web`, Next.js) is not monitored yet. To add it: a keyword monitor on
+`https://windiq.neubecker.dev/` for `P50 · Jahresertrag nach Verlusten` (the page answers 200
+with an error state when the API is unreachable, so status codes alone say little) and a status
+page resource "Web-App". The deploy smoke test already checks exactly this after every rollout.
 
 ## Thresholds and why
 
@@ -128,6 +130,18 @@ docker compose ps
    `docker compose logs --tail 100 api`, then `docker compose up -d api`.
 3. TLS or connection error: Caddy (`docker logs --tail 50 neubecker-web-caddy-1`) or the host.
 4. Broken after a deploy: roll back with `./deploy.sh <previous-sha>` (see `deploy/README.md`).
+
+**Web page broken** (`/` shows "Rechenstand nicht erreichbar", sections say "konnte nicht
+geladen werden", or Caddy answers 502)
+
+1. 502: the `web` container is down. `docker compose ps web`, `docker compose logs --tail 100 web`,
+   then `docker compose up -d web`.
+2. Page renders with error notices: `web` cannot reach the API or got an unexpected answer.
+   `docker compose logs --tail 100 web` shows one JSON line per failed request
+   (`api_unreachable`, `api_http_error`, `api_schema_mismatch` with the path). A schema mismatch
+   after a backend change means web and backend disagree on a field; roll back both together.
+3. Single sections only: that endpoint fails; the rest of the page is meant to stay usable.
+   Responses are cached for 60 s, so a fix needs up to a minute to show.
 
 **New error in error tracking**: open the event in Better Stack; the `component` tag says
 `api` or `worker`, and `release` is the git SHA of the image that raised it. Events carry no
