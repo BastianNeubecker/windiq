@@ -8,7 +8,7 @@
 #               container of /opt/neubecker-web. Caddy sits at the fixed address 172.31.250.2;
 #               the neubecker-web compose file declares that address, and deploy.sh creates the
 #               network and (re)connects Caddy idempotently on every deploy as a safety net.
-#               Services that Caddy must reach join it under a stable alias (windiq-api, later
+#               Services that Caddy must reach join it under a stable alias (windiq-api,
 #               windiq-web). WindIQ deliberately stays OFF the shared neubecker-web_default
 #               network, so containers of other stacks can neither reach the API nor spoof
 #               X-Forwarded-For.
@@ -164,16 +164,38 @@ services:
         max-file: "2"
     networks: [shipper]
 
-  # Slot for the Next.js frontend (not built yet). When it exists:
-  #   web:
-  #     image: ghcr.io/bastianneubecker/windiq-web:${IMAGE_TAG}
-  #     restart: unless-stopped
-  #     logging: *logging
-  #     mem_limit: 256m
-  #     networks:
-  #       edge:
-  #         aliases: [windiq-web]
-  # and switch the fallback `handle` in deploy/Caddyfile.windiq to `reverse_proxy windiq-web:3000`.
+  # Next.js frontend (web/). Server-side only talks to the API over `internal`; Caddy reaches it
+  # on `edge` as windiq-web:3000. Same IMAGE_TAG as the backend: both images are built from one
+  # commit and deployed (and rolled back) together by deploy.sh.
+  web:
+    image: ghcr.io/bastianneubecker/windiq-web:${IMAGE_TAG:?IMAGE_TAG is not set (run deploy.sh)}
+    environment:
+      API_INTERNAL_URL: http://api:8000
+      NODE_OPTIONS: --max-old-space-size=160
+    restart: unless-stopped
+    logging: *logging
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /app/.next/cache:uid=10001,gid=10001,mode=0700,size=64m  # Next.js data cache
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+      start_interval: 2s
+    networks:
+      internal:
+      edge:
+        aliases: [windiq-web]
+    # Starts after the API, but does not need it to be healthy: each section degrades on its own.
+    depends_on:
+      - api
 
 volumes:
   pgdata:

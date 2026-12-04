@@ -1,27 +1,32 @@
 #!/usr/bin/env bash
-# Deploy (or redeploy) the WindIQ backend on the production host.
+# Deploy (or redeploy) WindIQ (backend + web frontend) on the production host.
 #
-#   Usage: deploy.sh <image-tag>        e.g. deploy.sh 3f2c1d0...   (git SHA pushed to GHCR)
+#   Usage: deploy.sh <image-tag>        e.g. deploy.sh 3f2c1d0...   (git SHA; windiq-backend and
+#                                       windiq-web are pushed to GHCR under the same tag)
 #          deploy.sh --edge-only        only ensure windiq_edge + Caddy attachment and the site file
 #
 # Runs as user `deploy` in /opt/windiq (expects docker-compose.prod.yml, Caddyfile.windiq and .env
 # there). Steps: ensure edge network + Caddy attached -> install site block into the shared
 # Caddy (validate, reload) -> pull -> vector (log shipper) up -> postgres up -> migrate -> up -d ->
-# wait until api (/readyz) AND worker (liveness file) are healthy -> stability window (both
-# still healthy, no restarts) -> persist tag -> prune.
+# wait until api (/readyz), worker (liveness file) AND web (/health) are healthy -> stability
+# window (all still healthy, no restarts) -> persist tag -> prune.
 # The exported IMAGE_TAG also becomes WINDIQ_RELEASE in api/worker/migrate (see the compose file),
 # so error events, log lines, /healthz and /api/v1/status name the release actually running.
-# If the new release does not pass, the previous tag is started again (same checks) and the
-# script exits non-zero. Images are only pruned after a release passed. Migrations are NOT rolled back: they must stay backward compatible
+# If the new release does not pass, the previous tag is started again for backend AND web together
+# (same checks) and the script exits non-zero. A previous tag without a web image (releases from
+# before the frontend) is started without web; Caddy then answers 502 for pages, the API stays up. Images are only pruned after a release passed. Migrations are NOT rolled back: they must stay backward compatible
 # with the previous release (expand/contract).
 set -euo pipefail
 
 readonly APP_DIR="${APP_DIR:-/opt/windiq}"
-readonly IMAGE_REPO="ghcr.io/bastianneubecker/windiq-backend"
+readonly IMAGE_REPOS=("ghcr.io/bastianneubecker/windiq-backend" "ghcr.io/bastianneubecker/windiq-web")
+readonly WEB_REPO="ghcr.io/bastianneubecker/windiq-web"
 readonly HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-90}"
 readonly STABLE_SECONDS="${STABLE_SECONDS:-20}"
 readonly KEEP_IMAGES=3
-readonly CHECKED_SERVICES=(api worker)
+# Services that must be healthy for a release to pass; start_release drops web for a tag without a
+# web image (see above).
+CHECKED_SERVICES=(api worker web)
 
 # Dedicated network between the shared Caddy (owned by /opt/neubecker-web) and WindIQ only.
 # Dynamic addresses come from .8/29; .2 is reserved for Caddy, which FORWARDED_ALLOW_IPS trusts.
@@ -201,27 +206,43 @@ wait_healthy() {
   done
 }
 
+# True if the web image for a tag is present locally or can be pulled.
+web_image_available() {
+  docker image inspect "${WEB_REPO}:$1" >/dev/null 2>&1 && return 0
+  IMAGE_TAG="$1" docker compose pull --quiet web >/dev/null 2>&1
+}
+
 start_release() {
   local tag="$1"
+  local services=()
   export IMAGE_TAG="$tag"
+  CHECKED_SERVICES=(api worker web)
+  if ! web_image_available "$tag"; then
+    log "WARNING: no ${WEB_REPO}:${tag}; starting ${tag} without the web frontend"
+    CHECKED_SERVICES=(api worker)
+    docker compose rm -sf web >/dev/null 2>&1 || true
+    services=(postgres migrate api worker vector)
+  fi
   # Called in an `if`, where errexit is off: every step needs its own `|| return 1`.
   # The log shipper first, so the fluentd driver of the containers below can connect right away.
   # Never fatal: they log asynchronously and keep a local copy, so shipping is best effort.
   docker compose up -d --wait --wait-timeout 30 vector || log "WARNING: vector (log shipping) did not start; continuing"
   docker compose up -d --wait --wait-timeout 60 postgres || return 1
   docker compose run --rm --no-deps migrate || return 1
-  docker compose up -d --remove-orphans || return 1
+  docker compose up -d --remove-orphans "${services[@]}" || return 1
   wait_healthy
 }
 
 prune_images() {
-  # Keep the newest $KEEP_IMAGES backend images plus anything a container still uses.
-  local in_use ids id
+  # Per repository: keep the newest $KEEP_IMAGES images plus anything a container still uses.
+  local in_use ids id repo
   in_use="$(docker ps -a --format '{{.Image}}' | xargs -r docker image inspect -f '{{.Id}}' 2>/dev/null | sort -u || true)"
-  ids="$(docker image ls "$IMAGE_REPO" --no-trunc --format '{{.CreatedAt}}|{{.ID}}' | sort -r | cut -d'|' -f2 | awk '!seen[$0]++' | tail -n +$((KEEP_IMAGES + 1)))"
-  for id in $ids; do
-    grep -qx "$id" <<<"$in_use" && continue
-    docker image rm -f "$id" >/dev/null && log "pruned image ${id:7:12}" || true
+  for repo in "${IMAGE_REPOS[@]}"; do
+    ids="$(docker image ls "$repo" --no-trunc --format '{{.CreatedAt}}|{{.ID}}' | sort -r | cut -d'|' -f2 | awk '!seen[$0]++' | tail -n +$((KEEP_IMAGES + 1)))"
+    for id in $ids; do
+      grep -qx "$id" <<<"$in_use" && continue
+      docker image rm -f "$id" >/dev/null && log "pruned image ${id:7:12}" || true
+    done
   done
   docker image prune -f >/dev/null || true
 }
@@ -237,7 +258,7 @@ PREV_TAG="$(current_tag)"
 log "deploying ${NEW_TAG} (previous: ${PREV_TAG:-none})"
 
 export IMAGE_TAG="$NEW_TAG"
-docker compose pull --quiet migrate api worker vector
+docker compose pull --quiet migrate api worker web vector
 
 if start_release "$NEW_TAG"; then
   set_tag "$NEW_TAG"
@@ -247,8 +268,8 @@ if start_release "$NEW_TAG"; then
   exit 0
 fi
 
-log "release ${NEW_TAG} failed; recent api/worker logs:"
-docker compose logs --no-color --tail 50 api worker >&2 || true
+log "release ${NEW_TAG} failed; recent api/worker/web logs:"
+docker compose logs --no-color --tail 50 api worker web >&2 || true
 
 if [[ -z "$PREV_TAG" || "$PREV_TAG" == "$NEW_TAG" ]]; then
   die "no previous release to roll back to"
