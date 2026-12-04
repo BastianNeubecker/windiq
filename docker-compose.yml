@@ -1,4 +1,4 @@
-# Local stack: postgres, one-shot migration, API and worker.
+# Local stack: postgres, one-shot migration, API, worker and the web frontend.
 # Configuration comes from the repo-root .env (see backend/.env.example).
 name: windiq
 
@@ -56,6 +56,18 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+
+  web:
+    build:
+      context: ./web
+    image: windiq-web:local
+    environment:
+      API_INTERNAL_URL: http://api:8000
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+    depends_on:
+      - api
 
 volumes:
   pgdata:
