@@ -1,7 +1,14 @@
 import type { YieldData } from "@/lib/api/schemas";
 
-/** One-sided z value for P90 used by the backend (P90 = P50 · (1 − 1.282 · U)). */
-export const Z_P90 = 1.282;
+/**
+ * P50 → P90 discount as a share of P50, taken from the API values (not recomputed from U), so the
+ * page always shows what the backend calculated. The backend method is P90 = P50 · (1 − 1.282 · U);
+ * a unit test checks the fixtures against it.
+ */
+export function p90Discount(y: YieldData): number {
+  const { p50_mwh: p50, p90_mwh: p90 } = y.headline;
+  return p50 > 0 ? 1 - p90 / p50 : 0;
+}
 
 export type StepKind = "measured" | "gap" | "total" | "loss" | "net" | "uncertainty" | "p90";
 

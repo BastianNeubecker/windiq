@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { QualityDay } from "@/lib/api/schemas";
 import { findGaps, gradeDay, levelFor, monthRows, toneCounts, weekColumns } from "@/lib/domain/calendar";
 import { changelogView, describeChange, p50Deltas } from "@/lib/domain/changelog";
-import { axisScale, buildWaterfall, totalLossFraction } from "@/lib/domain/derivation";
+import { axisScale, buildWaterfall, p90Discount, totalLossFraction } from "@/lib/domain/derivation";
 import { classifyMonths, meanOfFullMonths } from "@/lib/domain/monthly";
 import { layoutFor, parseRole, sectionOrder, ROLES } from "@/lib/domain/roles";
 import { runDuration, runOutcome } from "@/lib/domain/runs";
@@ -132,6 +132,18 @@ describe("roles", () => {
 
 describe("derivation", () => {
   const steps = buildWaterfall(fx.yield);
+
+  it("takes the P90 discount from the API values and it matches the backend method", () => {
+    const { p50_mwh, p90_mwh } = fx.yield.headline;
+    expect(p90Discount(fx.yield)).toBeCloseTo(1 - p90_mwh / p50_mwh, 12);
+    // Documented method (methodology text and formula): P90 = P50 · (1 − 1.282 · U).
+    // Tolerance covers the backend rounding P50/P90 to whole MWh.
+    expect(Math.abs(p90Discount(fx.yield) - 1.282 * fx.yield.uncertainty)).toBeLessThan(5e-4);
+  });
+
+  it("p90Discount is zero without a P50", () => {
+    expect(p90Discount({ ...fx.yield, headline: { ...fx.yield.headline, p50_mwh: 0, p90_mwh: 0 } })).toBe(0);
+  });
 
   it("goes from measured gross energy to P90 with API values only", () => {
     expect(steps.map((s) => s.key)).toEqual([

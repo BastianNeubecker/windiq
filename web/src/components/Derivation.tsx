@@ -1,6 +1,6 @@
 import { de } from "@/content/de";
 import type { YieldData } from "@/lib/api/schemas";
-import { buildWaterfall, axisScale, totalLossFraction, Z_P90, type Step } from "@/lib/domain/derivation";
+import { buildWaterfall, axisScale, totalLossFraction, p90Discount, type Step } from "@/lib/domain/derivation";
 import { fmtNumber, fmtPercent, fmtSigned, MINUS, NBSP, tpl } from "@/lib/format";
 import { LegendItem, TableDetails } from "./ui";
 import s from "./Derivation.module.css";
@@ -65,7 +65,7 @@ export function Derivation({ y }: { y: YieldData }) {
           <code>AEP netto = AEP brutto · {formulaFactors}</code>
           <code>P90 = P50 · (1 − 1,282 · U)</code>
           <code>
-            U = {fmtPercent(y.uncertainty)} → Abschlag {fmtPercent(Z_P90 * y.uncertainty, 2)} von P50
+            U = {fmtPercent(y.uncertainty)} → Abschlag {fmtPercent(p90Discount(y), 2)} von P50
           </code>
         </div>
         <div className={s.legend}>

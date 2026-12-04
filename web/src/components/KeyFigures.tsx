@@ -1,7 +1,7 @@
 import { de } from "@/content/de";
 import { SITE } from "@/content/site";
 import type { StatusData, YieldData } from "@/lib/api/schemas";
-import { Z_P90 } from "@/lib/domain/derivation";
+import { p90Discount } from "@/lib/domain/derivation";
 import type { Role } from "@/lib/domain/roles";
 import { fmtDate, fmtDateTime, fmtNumber, fmtPercent, fmtSigned, fmtTime, NBSP, tpl } from "@/lib/format";
 import { Field } from "./ui";
@@ -224,7 +224,7 @@ function BankFigures({ y }: { y: YieldData }) {
             <p className={s.secondSub}>
               {tpl(de.kpi.rangeNote, {
                 delta: fmtNumber(deduction),
-                pct: fmtPercent(Z_P90 * y.uncertainty, 2),
+                pct: fmtPercent(p90Discount(y), 2),
               })}
             </p>
           </div>
