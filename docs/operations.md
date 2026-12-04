@@ -43,7 +43,7 @@ after a slow signal that is already debounced:
 
 - newest measurement older than 2 h,
 - 3 consecutive failed runs (about 15 min),
-- coverage of the latest calculation below 90 % (extrapolation unreliable).
+- coverage of the latest calculation below 90 % (gap filling unreliable).
 
 `down` means no successful sync for 6 h, or no calculation at all. Brief upstream hiccups are
 absorbed by the worker's retries and never reach `degraded`, so this does not flap. The
@@ -164,6 +164,27 @@ Set in `/opt/windiq/.env` (owner `deploy`, mode 600, never in git):
 
 Changing them: edit `.env` as `deploy`, then `docker compose up -d --no-deps api worker`. This
 reuses the `IMAGE_TAG` already in `.env`, so the running image does not change.
+
+### Gap policy and calculation method
+
+`GAP_POLICY` selects which of the three always-computed variants is the headline P50/P90:
+
+| Value | Gap hours (missing or rejected) are |
+|---|---|
+| `fill` (default) | runs of at most 3 h between two valid hours: linearly interpolated hub-height speed through the power curve; all others: mean energy per valid hour of the same UTC calendar month, pooled over the window (both Decembers count); annual mean if that month has fewer than 168 valid hours |
+| `extrapolate` | measured sum scaled by 8760 / valid hours (every gap hour gets the annual mean) |
+| `measured_only` | left out |
+
+Constants live in `backend/src/windiq/core/aep.py` (`MAX_INTERPOLATION_GAP_HOURS`,
+`MIN_VALID_HOURS_FOR_MONTH_FILL`, `MIN_COVERAGE_FOR_EXTRAPOLATION`). `/api/v1/yield` returns
+all three variants (`measured_only`, `extrapolated`, `filled`) and the breakdown `gap_fill`;
+`/api/v1/yield/monthly` adds `filled_hours`/`filled_mwh` per month.
+
+`CALC_VERSION` in `backend/src/windiq/calc/service.py` is part of the input hash. Bumping it
+(or changing `GAP_POLICY`) makes the next worker cycle store a new snapshot with cause
+`method_changed: vN→vM` (or `gap_policy_changed: a→b`) and its P50/P90 delta in the
+changelog. A `.env` that still pins `GAP_POLICY=extrapolate` keeps the old headline; remove
+the line to use the default.
 
 ## Not set up (yet)
 

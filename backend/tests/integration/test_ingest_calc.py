@@ -12,6 +12,7 @@ from structlog.testing import capture_logs
 
 from tests.integration.fakes import START, FakeSource, iso, row, rows, turbine_payload
 from windiq.calc import run_calculation
+from windiq.calc import service as calc_service
 from windiq.core import GapPolicy
 from windiq.db.models import (
     Calculation,
@@ -249,6 +250,50 @@ def test_gap_policy_change_is_a_cause(factory: Factory, source: FakeSource) -> N
     cycle(factory, source)
     calc = run_calculation(factory, GapPolicy.MEASURED_ONLY)
     assert calc.cause == "gap_policy_changed: extrapolate→measured_only"
+
+
+def test_method_change_creates_snapshot_with_cause(
+    factory: Factory, source: FakeSource, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Snapshot computed by the previous method version with the previous default policy.
+    monkeypatch.setattr(calc_service, "CALC_VERSION", 1)
+    cycle(factory, source)
+    assert run_calculation(factory, GapPolicy.EXTRAPOLATE).status == "unchanged"
+    monkeypatch.undo()
+
+    outcome = run_calculation(factory, GapPolicy.FILL)
+
+    assert outcome.status == "created"
+    assert outcome.cause == "gap_policy_changed: extrapolate→fill, method_changed: v1→v2"
+    first, second = calcs(factory)
+    assert second.calc_version == calc_service.CALC_VERSION == 2
+    assert second.gap_policy == "fill"
+    assert second.previous_id == first.id
+    assert second.cause_details["method_change"] == {"from_version": 1, "to_version": 2}
+    assert second.cause_details["gap_policy_change"] == {"from": "extrapolate", "to": "fill"}
+    assert second.delta_p50 == pytest.approx(second.p50 - first.p50)
+    result = second.result
+    assert result["gap_policy"] == "fill"
+    assert result["headline"] == result["filled"]
+    assert result["gross_filled_mwh"] == pytest.approx(result["filled"]["gross_mwh"])
+    assert result["gap_fill"]["interpolated_hours"] >= 0
+    assert {"measured_only", "extrapolated", "filled"} <= result.keys()
+    # Same method and inputs again: no new snapshot.
+    assert run_calculation(factory, GapPolicy.FILL).status == "unchanged"
+
+
+def test_method_version_alone_changes_the_hash(
+    factory: Factory, source: FakeSource, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(calc_service, "CALC_VERSION", 1)
+    run_ingest(factory, source)
+    run_calculation(factory, GapPolicy.FILL)
+    monkeypatch.undo()
+
+    outcome = run_calculation(factory, GapPolicy.FILL)
+
+    assert outcome.status == "created"
+    assert outcome.cause == "method_changed: v1→v2"
 
 
 def test_failure_mid_run_leaves_state_unchanged(factory: Factory, source: FakeSource) -> None:

@@ -14,7 +14,7 @@ __all__ = ["DEV_RELEASE", "REPO_ROOT", "GapPolicy", "LogLevel", "Settings", "get
 # backend/src/windiq/config.py -> repo root
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
-GapPolicy = Literal["extrapolate", "measured_only"]
+GapPolicy = Literal["fill", "extrapolate", "measured_only"]
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
 
 DEV_RELEASE = "dev"
@@ -48,7 +48,7 @@ class Settings(BaseSettings):
     # Worker / domain
     sync_interval_seconds: int = Field(default=300, ge=10)
     full_resync_interval_hours: float = Field(default=24.0, gt=0)
-    gap_policy: GapPolicy = "extrapolate"
+    gap_policy: GapPolicy = "fill"
 
     # Operations
     heartbeat_url: SecretStr | None = None

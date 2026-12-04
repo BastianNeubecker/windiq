@@ -126,7 +126,8 @@ _NO_CALC_RESPONSE: dict[int | str, dict[str, Any]] = {503: {"description": _NO_C
     responses=_NO_CALC_RESPONSE,
 )
 def get_yield(s: ServedDep) -> dict[str, Any]:
-    """Headline P50/P90, loss chain, both gap policies, uncertainty and provenance."""
+    """Headline P50/P90, loss chain, all three gap policies with the gap-fill breakdown,
+    uncertainty and provenance."""
     r = s.result
     site = RawSite.model_validate(s.snapshot("site"))
     turbine = RawTurbine.model_validate(s.snapshot("turbine"))
@@ -151,11 +152,12 @@ def get_yield(s: ServedDep) -> dict[str, Any]:
 @api_router.get(
     "/yield/monthly",
     response_model=schemas.MonthlyResponse,
-    summary="Gross measured energy per month",
+    summary="Gross measured and filled energy per month",
     responses=_NO_CALC_RESPONSE,
 )
 def get_monthly(s: ServedDep) -> dict[str, Any]:
-    """Per UTC calendar month inside the window: valid hours and gross measured energy."""
+    """Per UTC calendar month inside the window: valid hours, gross measured energy and the
+    gap hours/energy added by the fill policy."""
     return {**s.meta(), "months": s.result["monthly"]}
 
 
