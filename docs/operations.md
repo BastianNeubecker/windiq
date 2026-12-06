@@ -8,15 +8,13 @@ There are three checks plus error tracking. Each one answers a different questio
 | API readiness | Monitor `WindIQ API readiness` (5349015), status check on `https://windiq.neubecker.dev/readyz` | Can the internet reach the API, and can the API reach Postgres? |
 | Worker heartbeat | Heartbeat `windiq worker` (547785) | Is the sync/calculation loop still finishing cycles? |
 | Data freshness | Monitor `WindIQ data freshness` (5349066), keyword check on `https://windiq.neubecker.dev/api/v1/status` | Is the data we serve current and trustworthy? |
+| Web page | Monitor `WindIQ web page` (5355558), keyword check on `https://windiq.neubecker.dev/` for `P50 · Jahresertrag nach Verlusten` | Does the page render with data? It answers 200 with an error state when the API is unreachable, so the status code alone says little. |
 | Errors | Better Stack error tracking (Sentry protocol), `SENTRY_DSN` | Which exceptions occur in `api` and `worker`? |
 
 **Public status page:** <https://windiq-status.betteruptime.com> ("WindIQ Live-Ertragsrechnung",
-resources "API", "Datenabruf (Worker)", "Datenaktualität").
+resources "API", "Datenabruf (Worker)", "Datenaktualität", "Webseite").
 
-The site root (`web`, Next.js) is not monitored yet. To add it: a keyword monitor on
-`https://windiq.neubecker.dev/` for `P50 · Jahresertrag nach Verlusten` (the page answers 200
-with an error state when the API is unreachable, so status codes alone say little) and a status
-page resource "Web-App". The deploy smoke test already checks exactly this after every rollout.
+The deploy smoke test checks the same keyword after every rollout.
 
 ## Thresholds and why
 
