@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import ipaddress
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+from windiq.api.ratelimit import DEFAULT_EXEMPT_NETWORKS
 
 __all__ = ["DEV_RELEASE", "REPO_ROOT", "GapPolicy", "LogLevel", "Settings", "get_settings"]
 
@@ -54,6 +57,17 @@ class Settings(BaseSettings):
     heartbeat_url: SecretStr | None = None
     sentry_dsn: SecretStr | None = None
     cors_origins: Annotated[list[str], NoDecode] = Field(default_factory=list)
+    # Per-client rate limits of the API (see windiq.api.ratelimit). /api/v1/measurements
+    # additionally draws from the smaller "measurements" bucket.
+    rate_limit_enabled: bool = True
+    rate_limit_per_minute: float = Field(default=120.0, gt=0)
+    rate_limit_burst: int = Field(default=60, ge=1)
+    rate_limit_measurements_per_minute: float = Field(default=10.0, gt=0)
+    rate_limit_measurements_burst: int = Field(default=10, ge=1)
+    # Clients never limited: loopback and private ranges (the web container, healthchecks).
+    rate_limit_exempt_networks: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: list(DEFAULT_EXEMPT_NETWORKS)
+    )
     log_level: LogLevel = "INFO"
     # Deployed image tag (git SHA), injected by docker-compose.prod.yml from IMAGE_TAG. Tags
     # error events and log lines and is reported by /healthz and /api/v1/status.
@@ -68,11 +82,18 @@ class Settings(BaseSettings):
     def _strip_trailing_slash(cls, value: str) -> str:
         return value.rstrip("/")
 
-    @field_validator("cors_origins", mode="before")
+    @field_validator("cors_origins", "rate_limit_exempt_networks", mode="before")
     @classmethod
     def _split_origins(cls, value: Any) -> Any:
         if isinstance(value, str):
             return [origin.strip() for origin in value.split(",") if origin.strip()]
+        return value
+
+    @field_validator("rate_limit_exempt_networks")
+    @classmethod
+    def _valid_networks(cls, value: list[str]) -> list[str]:
+        for network in value:
+            ipaddress.ip_network(network, strict=False)  # ValueError -> validation error
         return value
 
     @field_validator("log_level", mode="before")

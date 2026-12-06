@@ -37,3 +37,53 @@ updates:
     groups:
       docker-images:
         patterns: ["*"]
+
+  # Base images of the web Dockerfile (pinned by digest; Dependabot updates tag and digest).
+  - package-ecosystem: docker
+    directory: /web
+    schedule:
+      interval: weekly
+      day: monday
+    ignore:
+      # Node major versions are a deliberate upgrade (LTS line), not a weekly bump.
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
+    commit-message:
+      prefix: "deps"
+    groups:
+      web-docker-images:
+        patterns: ["*"]
+
+  # Frontend dependencies (pnpm lockfile).
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps"
+    groups:
+      web-runtime:
+        dependency-type: production
+        update-types: [minor, patch]
+      web-dev:
+        dependency-type: development
+        update-types: [minor, patch]
+
+  # Images referenced in the compose files (local stack and production).
+  - package-ecosystem: docker-compose
+    directories: ["/", "/deploy"]
+    schedule:
+      interval: weekly
+      day: monday
+    ignore:
+      # A PostgreSQL major upgrade needs pg_upgrade/dump+restore of the data volume: never
+      # as an automatic PR that deploys on merge.
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
+    commit-message:
+      prefix: "deps"
+    groups:
+      compose-images:
+        patterns: ["*"]

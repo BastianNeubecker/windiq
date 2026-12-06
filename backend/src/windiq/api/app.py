@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import Engine
 from sqlalchemy.exc import DBAPIError
 
+from windiq.api.ratelimit import RateLimit, RateLimitMiddleware
 from windiq.api.routes import api_router, ops_router
 from windiq.config import Settings, get_settings
 from windiq.db.session import make_engine, make_session_factory
@@ -26,6 +27,8 @@ CACHE_CONTROL = "public, max-age=60"
 
 GZIP_MIN_BYTES = 1024
 _UNCACHED_PATHS = frozenset({"/api/v1/status", "/api/v1/runs"})
+_RATE_LIMIT_EXEMPT_PATHS = ("/healthz", "/readyz")
+_STRICT_RATE_LIMIT_PREFIXES = ("/api/v1/measurements",)
 
 _log = structlog.get_logger(__name__)
 
@@ -36,6 +39,9 @@ the API always serves the latest good calculation and flags it as `stale` when t
 upstream source could not be synced recently.
 
 Units: energy MWh, power kW, speed m/s, fractions 0..1, timestamps ISO 8601 UTC.
+
+Requests are rate-limited per client IP (HTTP 429 with `Retry-After` when exceeded);
+`/api/v1/measurements` has a tighter limit than the other endpoints.
 """
 
 
@@ -97,6 +103,20 @@ def create_app(
             allow_origins=settings.cors_origins,
             allow_methods=["GET"],
             allow_headers=["*"],
+        )
+
+    if settings.rate_limit_enabled:
+        # Added last, so it is the outermost middleware: a rejected request costs nothing.
+        app.add_middleware(
+            RateLimitMiddleware,
+            default=RateLimit(settings.rate_limit_per_minute, settings.rate_limit_burst),
+            strict=RateLimit(
+                settings.rate_limit_measurements_per_minute,
+                settings.rate_limit_measurements_burst,
+            ),
+            strict_prefixes=_STRICT_RATE_LIMIT_PREFIXES,
+            exempt_paths=_RATE_LIMIT_EXEMPT_PATHS,
+            exempt_networks=settings.rate_limit_exempt_networks,
         )
 
     @app.exception_handler(DBAPIError)

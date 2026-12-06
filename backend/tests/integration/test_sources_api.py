@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import gzip
+import json
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta, timezone
 
 import httpx
@@ -487,3 +489,83 @@ def test_reset_stats(api: respx.MockRouter, make_client: ClientFactory) -> None:
 
     assert previous.requests == 2
     assert client.stats.requests == 0
+
+
+# --- response size and time bounds -------------------------------------------
+
+
+def _chunks(total: int, size: int = 1024) -> Iterator[bytes]:
+    for _ in range(total // size):
+        yield b" " * size
+
+
+def test_declared_oversized_response_is_rejected(
+    api: respx.MockRouter, make_client: ClientFactory
+) -> None:
+    mock_auth(api)
+    route = api.get("/v1/measurements").respond(200, content=b" " * 5000)
+    with pytest.raises(SourceProtocolError, match="exceeds 4096 bytes"):
+        next(make_client(max_response_bytes=4096).iter_measurement_pages())
+    assert route.call_count == 1  # not retried: the next attempt would get the same body
+
+
+def test_streamed_oversized_response_is_rejected(
+    api: respx.MockRouter, make_client: ClientFactory
+) -> None:
+    """No Content-Length (chunked): the cap is enforced while reading."""
+    mock_auth(api)
+    api.get("/v1/measurements").mock(
+        side_effect=lambda _request: httpx.Response(200, content=_chunks(100_000))
+    )
+    client = make_client(max_response_bytes=10_000)
+    with pytest.raises(SourceProtocolError, match="exceeds 10000 bytes"):
+        next(client.iter_measurement_pages())
+    assert client.stats.errors_by_kind["response_too_large"] == 1
+
+
+def test_compressed_response_is_capped_after_decoding(
+    api: respx.MockRouter, make_client: ClientFactory
+) -> None:
+    mock_auth(api)
+    bomb = gzip.compress(b" " * 200_000)
+    assert len(bomb) < 10_000
+    api.get("/v1/measurements").respond(200, content=bomb, headers={"content-encoding": "gzip"})
+    with pytest.raises(SourceProtocolError, match="exceeds 10000 bytes"):
+        next(make_client(max_response_bytes=10_000).iter_measurement_pages())
+
+
+def test_compressed_response_within_cap_is_decoded(
+    api: respx.MockRouter, make_client: ClientFactory
+) -> None:
+    mock_auth(api)
+    body = json.dumps(page([row(0), row(1)])).encode()
+    api.get("/v1/measurements").respond(
+        200,
+        content=gzip.compress(body),
+        headers={"content-encoding": "gzip", "content-type": "application/json"},
+    )
+    result = next(make_client().iter_measurement_pages())
+    assert len(result.data) == 2
+
+
+def test_slowly_dribbling_response_hits_the_deadline(
+    api: respx.MockRouter, make_client: ClientFactory, clock: FakeClock
+) -> None:
+    """httpx's timeout is per read; the per-attempt deadline bounds the whole body."""
+    mock_auth(api)
+
+    def dribble() -> Iterator[bytes]:
+        for _ in range(10):
+            clock.now += 20.0  # each chunk arrives just within the read timeout
+            yield b" "
+
+    route = api.get("/v1/measurements").mock(
+        side_effect=lambda _request: httpx.Response(200, content=dribble())
+    )
+    client = make_client(
+        request_deadline_seconds=60.0, retry=RetryPolicy(max_attempts=2, deadline_seconds=600)
+    )
+    with pytest.raises(SourceUnavailableError, match="last: ReadTimeout"):
+        next(client.iter_measurement_pages())
+    assert route.call_count == 2  # treated like a timeout: retried
+    assert client.stats.errors_by_kind["timeout"] == 2

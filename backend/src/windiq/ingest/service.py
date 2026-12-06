@@ -5,6 +5,11 @@ current rows and the finished ``ingest_run`` record are committed together. If a
 fails, the transaction rolls back and the run is recorded as ``failed`` in a separate
 transaction, so state and watermark never move on a failed run.
 
+Bad upstream data does not fail a sync: the source models mirror the column limits, so a
+measurement row the database could not hold is rejected on its own (``rows_rejected``,
+run status ``partial``), and a master data payload the models reject is skipped while the
+previously stored version stays current (status ``partial``, reason in ``error_message``).
+
 The first run (no watermark yet) fetches everything. Later runs ask for rows changed
 since ``watermark - WATERMARK_OVERLAP``; re-delivered rows are recognised by their
 content hash and counted as unchanged.
@@ -32,16 +37,26 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol, runtime_checkable
 
 import structlog
+from pydantic import BaseModel
 from sqlalchemy import Engine, and_, func, literal, or_, select, text, update
 from sqlalchemy.dialects.postgresql import TIMESTAMP, insert
+from sqlalchemy.exc import StatementError
 from sqlalchemy.orm import Session, sessionmaker
 
 from windiq.core import QualityFlag
 from windiq.core import RawMeasurement as CoreMeasurement
-from windiq.core.quality import assess, is_future, parse_utc, precedence_key
+from windiq.core.quality import MAX_FUTURE_SKEW, assess, is_future, parse_utc, precedence_key
 from windiq.db.models import IngestRun, MasterDataSnapshot, Measurement, MeasurementRevision
 from windiq.logging import scrub_text
-from windiq.sources.base import MasterData, MeasurementSource, RawMeasurement
+from windiq.sources.base import (
+    MasterData,
+    MeasurementSource,
+    RawMast,
+    RawMeasurement,
+    RawSite,
+    RawTurbine,
+    SourceProtocolError,
+)
 from windiq.sources.windiq_api import RequestStats
 
 __all__ = [
@@ -56,6 +71,7 @@ __all__ = [
     "decode_raw_speed",
     "encode_raw_speed",
     "fail_orphaned_runs",
+    "public_error_message",
     "run_ingest",
     "worker_lock",
 ]
@@ -77,6 +93,7 @@ _MAX_FUTURE_REASSESS = 1000
 _MIN_TS = literal("-infinity").cast(TIMESTAMP(timezone=True))
 _ORPHAN_ERROR = "run did not finish (process stopped)"
 _CURRENT_ONLY = frozenset({"wind_speed_ms", "quality_flag"})
+_MAX_DB_ERROR_TEXT = 200
 
 
 @runtime_checkable
@@ -235,16 +252,22 @@ class _Counters:
     revised: int = 0
     rejected: int = 0
     max_updated_at: datetime | None = None
+    future_updated_at: int = 0
+    """Rows whose ``updated_at`` lies beyond ``now + MAX_FUTURE_SKEW``; they never move the
+    watermark (a single ``updated_at=9999-...`` row would otherwise stop incremental sync)."""
 
     @property
     def unchanged(self) -> int:
         return self.seen - self.new - self.revised
 
 
-def _note_updated_at(counters: _Counters, value: datetime | None) -> None:
+def _note_updated_at(counters: _Counters, value: datetime | None, now: datetime) -> None:
     if value is None:
         return
     value = value.astimezone(UTC)
+    if is_future(value, now):
+        counters.future_updated_at += 1
+        return
     if counters.max_updated_at is None or value > counters.max_updated_at:
         counters.max_updated_at = value
 
@@ -277,7 +300,7 @@ def _apply_page(
     fresh: dict[str, _Candidate] = {}
     for row, row_hash in hashed:
         counters.seen += 1
-        _note_updated_at(counters, row.updated_at_parsed)
+        _note_updated_at(counters, row.updated_at_parsed, now)
         if row_hash not in known and row_hash not in fresh:
             fresh[row_hash] = _candidate_from_source(row, mast_id, row_hash, now)
     if not fresh:
@@ -410,6 +433,46 @@ def _mast_version(session: Session, external_id: str, content_hash: str) -> int:
     return int(highest or 0) + 1
 
 
+def _fetch_or_keep[M: BaseModel](
+    session: Session,
+    entity: str,
+    fetch: Callable[[], M],
+    model: type[M],
+    rejected: list[str],
+) -> M:
+    """Fetch one master data entity; if the source rejects its payload, keep the stored one.
+
+    Only payload errors (``SourceProtocolError``) fall back; an unreachable source still
+    fails the run. Without a stored version (first sync) the error propagates.
+    """
+    try:
+        return fetch()
+    except SourceProtocolError as exc:
+        previous = current_master_snapshot(session, entity)
+        if previous is None:
+            raise
+        _log.error(
+            "master_data_rejected",
+            entity=entity,
+            error=str(exc),
+            kept_version=previous.version,
+            kept_snapshot_id=previous.id,
+        )
+        rejected.append(f"{entity}: {exc}")
+        return model.model_validate(previous.payload)
+
+
+def _fetch_master_data(session: Session, source: MeasurementSource) -> tuple[MasterData, list[str]]:
+    """Mast, turbine and site; returns the data and the rejection reasons (if any)."""
+    rejected: list[str] = []
+    master = MasterData(
+        mast=_fetch_or_keep(session, "mast", source.fetch_mast, RawMast, rejected),
+        turbine=_fetch_or_keep(session, "turbine", source.fetch_turbine, RawTurbine, rejected),
+        site=_fetch_or_keep(session, "site", source.fetch_site, RawSite, rejected),
+    )
+    return master, rejected
+
+
 def _store_master_data(
     session: Session, master: MasterData, run_id: int, now: datetime
 ) -> list[str]:
@@ -510,6 +573,22 @@ def _truncate(message: str) -> str:
     return scrub_text(message)[:MAX_ERROR_MESSAGE_LENGTH]
 
 
+def public_error_message(exc: BaseException) -> str:
+    """Error text safe to store in ``ingest_run`` (served publicly by ``/api/v1/runs``).
+
+    SQLAlchemy statement errors render the SQL statement and its bound parameters; only
+    the exception class and the first line of the driver message are kept. The full text
+    belongs in the (scrubbed) logs.
+    """
+    if isinstance(exc, StatementError):
+        orig = exc.orig
+        if orig is None:
+            return type(exc).__name__
+        first_line = (str(orig).strip().splitlines() or [""])[0][:_MAX_DB_ERROR_TEXT]
+        return f"{type(exc).__name__}: {type(orig).__name__}: {first_line}".rstrip(": ")
+    return f"{type(exc).__name__}: {exc}"
+
+
 def _last_full_sync(session: Session) -> datetime | None:
     return session.scalar(
         select(func.max(IngestRun.started_at)).where(
@@ -587,6 +666,11 @@ def run_ingest(
     started = clock()
     with factory() as session, session.begin():
         watermark = _last_watermark(session)
+        if watermark is not None and is_future(watermark, started):
+            # Stored by a release without the future-updated_at guard: clamp it and
+            # reconcile, otherwise incremental syncs would never see a change again.
+            _log.warning("watermark_in_future", watermark=watermark.isoformat())
+            watermark, force_full = started, True
         if watermark is None:
             full, trigger = True, "initial"
         else:
@@ -623,7 +707,7 @@ def run_ingest(
     try:
         with factory() as session, session.begin():
             now = clock()
-            master = source.fetch_master_data()
+            master, master_rejected = _fetch_master_data(session, source)
             outcome.master_changes = _store_master_data(session, master, run_id, now)
             mast_id = master.mast.id
             # A multi-page incremental sync can still skip a row that moves between pages
@@ -645,8 +729,21 @@ def run_ingest(
             healed = _reassess_future_rows(session, mast_id, now)
             if healed:
                 log.info("future_rows_reassessed", count=healed)
+            if counters.future_updated_at:
+                log.warning(
+                    "future_updated_at_ignored_for_watermark",
+                    count=counters.future_updated_at,
+                    limit=(now + MAX_FUTURE_SKEW).isoformat(),
+                )
             watermark_after = _max_dt(watermark, counters.max_updated_at)
-            status = "partial" if counters.rejected else "ok"
+            status = "partial" if counters.rejected or master_rejected else "ok"
+            error_message = (
+                _truncate(
+                    "master data rejected, previous version kept: " + "; ".join(master_rejected)
+                )
+                if master_rejected
+                else None
+            )
             http = _http_counters(source)
             session.execute(
                 update(IngestRun)
@@ -661,11 +758,15 @@ def run_ingest(
                     rows_rejected=counters.rejected,
                     master_changes=outcome.master_changes,
                     watermark_after=watermark_after,
+                    error_message=error_message,
                     **http,
                 )
             )
     except Exception as exc:
-        message = _truncate(f"{type(exc).__name__}: {exc}")
+        message = _truncate(public_error_message(exc))
+        if isinstance(exc, StatementError):
+            # Full statement for diagnosis; the log pipeline masks secrets as well.
+            log.error("ingest_database_error", detail=_truncate(str(exc)))
         with factory() as session, session.begin():
             session.execute(
                 update(IngestRun)
@@ -690,6 +791,7 @@ def run_ingest(
     outcome.rows_unchanged = counters.unchanged
     outcome.rows_rejected = counters.rejected
     outcome.watermark_after = watermark_after
+    outcome.error = error_message
     log.info(
         "ingest_finished",
         status=status,

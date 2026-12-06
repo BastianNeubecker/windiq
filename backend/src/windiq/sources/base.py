@@ -8,14 +8,17 @@ fields are ignored. Mapping to domain types happens elsewhere.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from dataclasses import dataclass, field
-from datetime import datetime
-from typing import Any, Protocol, Self, runtime_checkable
+from datetime import UTC, datetime
+from typing import Annotated, Any, Protocol, Self, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 __all__ = [
+    "INT32_MAX",
+    "INT32_MIN",
     "MasterData",
     "MeasurementPage",
     "MeasurementSource",
@@ -71,14 +74,36 @@ class SourceProtocolError(SourceError):
 
 
 def parse_iso_timestamp(value: str) -> datetime | None:
-    """Parse an ISO 8601 timestamp; return ``None`` if invalid or lacking a UTC offset."""
+    """Parse an ISO 8601 timestamp; return ``None`` if invalid or lacking a UTC offset.
+
+    Also ``None`` when the moment cannot be expressed in UTC (``0001-01-01T00:00+01:00``
+    or ``9999-12-31T23:00-02:00`` overflow ``datetime``), so callers can always
+    ``astimezone(UTC)`` a parsed value.
+    """
     try:
         parsed = datetime.fromisoformat(value.strip())
-    except ValueError:
-        return None
-    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            return None
+        parsed.astimezone(UTC)
+    except (ValueError, OverflowError):
         return None
     return parsed
+
+
+# --- Database limits ----------------------------------------------------------
+# Mirrors of the column limits in ``windiq.db.models``. A value that passes these models
+# can always be written, so one bad upstream row is rejected on its own instead of
+# failing the whole sync transaction.
+
+INT32_MIN = -(2**31)
+INT32_MAX = 2**31 - 1
+_RAW_TEXT_MAX = 64  # raw_timestamp, raw_updated_at: String(64)
+_UNIT_MAX = 32  # raw_unit: String(32)
+_EXTERNAL_ID_MAX = 128  # mast_id / external_id: String(128)
+
+Int32 = Annotated[int, Field(ge=INT32_MIN, le=INT32_MAX)]
+RawText = Annotated[str, Field(max_length=_RAW_TEXT_MAX)]
+ExternalId = Annotated[str, Field(min_length=1, max_length=_EXTERNAL_ID_MAX)]
 
 
 class _RawModel(BaseModel):
@@ -99,10 +124,29 @@ class _RawModel(BaseModel):
 # --- Master data ------------------------------------------------------------
 
 
-class RawMast(_RawModel):
+class _MasterModel(_RawModel):
+    """Master data: the whole payload is stored as JSONB, so it must be strict JSON.
+
+    NaN/Infinity (accepted by Python's JSON decoder, rejected by PostgreSQL JSONB) fail
+    validation, also in fields the model ignores.
+    """
+
+    model_config = ConfigDict(extra="ignore", frozen=True, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def _payload_is_strict_json(self) -> Self:
+        try:
+            json.dumps(self.source_payload, allow_nan=False)
+        except ValueError:
+            msg = "payload contains NaN or Infinity"
+            raise ValueError(msg) from None
+        return self
+
+
+class RawMast(_MasterModel):
     """Met mast master data (``GET /v1/mast``). Unversioned upstream."""
 
-    id: str
+    id: ExternalId
     name: str | None = None
     latitude: float | None = None
     longitude: float | None = None
@@ -114,15 +158,15 @@ class RawMast(_RawModel):
 class RawPowerCurvePoint(BaseModel):
     """One support point of a turbine power curve."""
 
-    model_config = ConfigDict(extra="ignore", frozen=True)
+    model_config = ConfigDict(extra="ignore", frozen=True, allow_inf_nan=False)
 
     wind_speed_ms: float
     power_kw: float
 
 
-class _VersionedRawModel(_RawModel):
-    version: int
-    updated_at: str
+class _VersionedRawModel(_MasterModel):
+    version: Int32
+    updated_at: RawText
     updated_at_parsed: datetime | None = None
 
     @model_validator(mode="after")
@@ -135,7 +179,7 @@ class _VersionedRawModel(_RawModel):
 class RawTurbine(_VersionedRawModel):
     """Turbine master data incl. power curve (``GET /v1/turbine``)."""
 
-    id: str
+    id: ExternalId
     name: str | None = None
     rated_power_kw: float
     hub_height_m: float
@@ -148,7 +192,7 @@ class RawTurbine(_VersionedRawModel):
 class RawLosses(BaseModel):
     """Loss factors as fractions (0.03 = 3 %)."""
 
-    model_config = ConfigDict(extra="ignore", frozen=True)
+    model_config = ConfigDict(extra="ignore", frozen=True, allow_inf_nan=False)
 
     availability: float
     electrical: float
@@ -158,7 +202,7 @@ class RawLosses(BaseModel):
 class RawSite(_VersionedRawModel):
     """Site master data (``GET /v1/site``)."""
 
-    id: str
+    id: ExternalId
     name: str | None = None
     mast_id: str
     shear_exponent: float
@@ -182,16 +226,17 @@ class RawMeasurement(_RawModel):
     """One hourly measurement as delivered, without unit conversion or validation of values.
 
     ``timestamp_parsed`` keeps the original offset; UTC normalisation is up to the caller.
-    A row whose ``timestamp`` cannot be parsed (or has no offset) fails validation.
+    A row whose ``timestamp`` cannot be parsed (or has no offset) fails validation, and so
+    does a row with a value the database columns cannot hold (see "Database limits").
     """
 
-    timestamp: str
+    timestamp: RawText
     timestamp_parsed: datetime | None = None
     wind_speed: float | str | None
-    unit: str | None = None
-    wind_direction_deg: int | None = None
-    version: int
-    updated_at: str
+    unit: Annotated[str, Field(max_length=_UNIT_MAX)] | None = None
+    wind_direction_deg: Int32 | None = None
+    version: Int32
+    updated_at: RawText
     updated_at_parsed: datetime | None = None
 
     @model_validator(mode="after")

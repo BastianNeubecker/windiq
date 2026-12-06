@@ -141,6 +141,26 @@ geladen werden", or Caddy answers 502)
 3. Single sections only: that endpoint fails; the rest of the page is meant to stay usable.
    Responses are cached for 60 s, so a fix needs up to a minute to show.
 
+**Clients get HTTP 429** (rate limit): the API limits each client IP to 120 requests/minute
+(bursts of 60) and `/api/v1/measurements` additionally to 10/minute (bursts of 10); the answer
+carries `Retry-After`. `/healthz`, `/readyz` and clients from loopback/private networks (the
+`web` container, healthchecks) are never limited. The limiter is in-process (one uvicorn
+process), keyed on the client IP that Caddy forwards, and tracks at most 20 000 buckets. If
+many 429s show up in Caddy's log for legitimate traffic, raise `RATE_LIMIT_*` (below).
+Beyond 64 concurrent connections uvicorn itself answers 503 (`--limit-concurrency`).
+
+**Run status `partial`**: the sync committed, but some input was rejected. `rows_rejected`
+counts measurement rows the source models refused (unparseable or out-of-range timestamp,
+value too large for its column such as `version`/`wind_direction_deg` > 2^31 or `unit` > 32
+characters); the worker logs `measurement_rows_rejected` with the first reason. If a master
+data payload (mast, turbine, site) is invalid (wrong shape, NaN/Infinity, out-of-range values),
+the previously stored version stays current, `error_message` says `master data rejected,
+previous version kept: <entity>: ...` and the worker logs `master_data_rejected`; the next valid
+payload is picked up automatically. Rows with an `updated_at` more than 2 h in the future are
+stored but never move the sync watermark (`future_updated_at_ignored_for_watermark`). Database
+errors are stored in `error_message` without SQL or parameters; the full statement is in the
+worker log (`ingest_database_error`).
+
 **New error in error tracking**: open the event in Better Stack; the `component` tag says
 `api` or `worker`, and `release` is the git SHA of the image that raised it. Events carry no
 request bodies or user data.
@@ -159,6 +179,10 @@ Set in `/opt/windiq/.env` (owner `deploy`, mode 600, never in git):
 | `HEARTBEAT_URL` | Better Stack heartbeat ping URL (secret: anyone with it can fake liveness) |
 | `SENTRY_DSN` | Better Stack error tracking DSN |
 | `SENTRY_ENVIRONMENT` | `production`, read by sentry-sdk directly |
+| `RATE_LIMIT_ENABLED` | `true` (default) / `false` |
+| `RATE_LIMIT_PER_MINUTE`, `RATE_LIMIT_BURST` | Per-IP limit of the API, default 120 and 60 |
+| `RATE_LIMIT_MEASUREMENTS_PER_MINUTE`, `RATE_LIMIT_MEASUREMENTS_BURST` | Extra limit for `/api/v1/measurements`, default 10 and 10 |
+| `RATE_LIMIT_EXEMPT_NETWORKS` | Comma-separated CIDRs never limited, default loopback and private ranges |
 
 Changing them: edit `.env` as `deploy`, then `docker compose up -d --no-deps api worker`. This
 reuses the `IMAGE_TAG` already in `.env`, so the running image does not change.

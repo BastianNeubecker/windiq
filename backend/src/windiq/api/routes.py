@@ -38,8 +38,9 @@ __all__ = [
     "ops_router",
 ]
 
-MAX_MEASUREMENT_SPAN = timedelta(days=366)
-"""Upper bound for ``/measurements`` (one leap year of hourly values)."""
+MAX_MEASUREMENT_SPAN = timedelta(days=31)
+"""Upper bound for ``/measurements`` (one month of hourly values, about 90 KB of JSON).
+The frontend does not use this endpoint; longer exports page through it month by month."""
 
 MAX_MEASUREMENT_ROWS = int(MAX_MEASUREMENT_SPAN.total_seconds() // 3600) + 48
 """Hard row cap for ``/measurements`` (one row per hour plus slack), whatever the data."""
@@ -331,7 +332,9 @@ def get_measurements(
         datetime | None, Query(description="End (exclusive, ISO 8601 with offset)")
     ] = None,
 ) -> dict[str, Any]:
-    """Hourly values in ``[from, to)``, at most 366 days. Defaults to the last 7 days of data."""
+    """Hourly values in ``[from, to)``, at most 31 days. Defaults to the last 7 days of data.
+
+    Rate-limited more strictly than the other endpoints (see the API description)."""
     for name, value in (("from", from_), ("to", to)):
         if value is not None and value.tzinfo is None:
             raise HTTPException(422, f"'{name}' needs a UTC offset")
@@ -456,8 +459,11 @@ def _serialize_run(run: IngestRun) -> dict[str, Any]:
 def _safe_error(message: str | None) -> str | None:
     # Written truncated by the worker; mask secrets here too in case one slipped into an
     # upstream exception text (defence in depth: this column is served publicly).
+    # Runs recorded before statement errors were shortened can still hold the SQL and its
+    # parameters ("...\n[SQL: ...]"): cut those off as well.
     if message is None:
         return None
+    message = message.split("\n[SQL:", 1)[0]
     return scrub_text(message)[:MAX_ERROR_MESSAGE_LENGTH]
 
 

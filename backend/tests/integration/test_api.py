@@ -260,9 +260,16 @@ def test_measurements_bounded(
 
     too_long = client.get(
         "/api/v1/measurements",
-        params={"from": "2024-01-01T00:00:00Z", "to": "2026-01-01T00:00:00Z"},
+        params={"from": "2025-12-01T00:00:00Z", "to": "2026-01-01T00:00:01Z"},
     )
     assert too_long.status_code == 422
+    assert too_long.json()["detail"] == "range exceeds 31 days"
+    month = client.get(
+        "/api/v1/measurements",
+        params={"from": "2025-12-04T00:00:00Z", "to": "2026-01-04T00:00:00Z"},
+    )
+    assert month.status_code == 200
+    assert month.json()["count"] == 72
     naive = client.get("/api/v1/measurements", params={"from": "2026-01-01T00:00:00"})
     assert naive.status_code == 422
     reversed_range = client.get(
@@ -580,3 +587,58 @@ def test_runs_mask_secrets_in_error_messages(
         assert "zzz.yyy" not in text
         assert "[REDACTED]" in text
     assert len(item["error_message"]) <= 2000
+
+
+def test_runs_cut_sql_from_stored_database_errors(
+    factory: sessionmaker[Session], make_client: Callable[..., TestClient]
+) -> None:
+    """Runs recorded by older releases may hold SQLAlchemy's full statement text."""
+    stored = (
+        "DataError: (psycopg.errors.NumericValueOutOfRange) integer out of range\n"
+        "[SQL: INSERT INTO measurement_revision (mast_id) VALUES (%(mast_id_m0)s)]\n"
+        "[parameters: {'mast_id_m0': 'MM-1'}]"
+    )
+    with factory() as s, s.begin():
+        s.add(
+            IngestRun(
+                started_at=T0,
+                finished_at=T0 + timedelta(seconds=1),
+                status="failed",
+                trigger="worker",
+                error_message=stored,
+            )
+        )
+    item = make_client().get("/api/v1/runs").json()["items"][0]
+    assert item["error_message"] == (
+        "DataError: (psycopg.errors.NumericValueOutOfRange) integer out of range"
+    )
+
+
+def test_rate_limit_is_wired_into_the_app(
+    factory: sessionmaker[Session], source: FakeSource, database_url: str, engine: Engine
+) -> None:
+    seed(factory, source)
+    limited = settings(database_url).model_copy(
+        update={"rate_limit_measurements_burst": 2, "rate_limit_burst": 5}
+    )
+    app = create_app(limited, engine=engine, clock=at(T0), configure_logs=False)
+    client = TestClient(app, client=("203.0.113.7", 40000))
+
+    assert [client.get("/api/v1/measurements").status_code for _ in range(3)] == [200, 200, 429]
+    blocked = client.get("/api/v1/measurements")
+    assert blocked.headers["retry-after"] == "6"  # 10 per minute
+    # Every request also draws from the default bucket (burst 5): one token left.
+    assert [client.get("/api/v1/yield").status_code for _ in range(2)] == [200, 429]
+    assert all(client.get("/healthz").status_code == 200 for _ in range(10))
+    assert all(client.get("/readyz").status_code == 200 for _ in range(10))
+    # The Next.js server reaches the API over the internal Docker network: never limited.
+    web = TestClient(app, client=("172.20.0.4", 40000))
+    assert all(web.get("/api/v1/measurements").status_code == 200 for _ in range(10))
+
+
+def test_rate_limit_can_be_disabled(database_url: str, engine: Engine) -> None:
+    off = settings(database_url).model_copy(update={"rate_limit_enabled": False})
+    app = create_app(off, engine=engine, clock=at(T0), configure_logs=False)
+    client = TestClient(app, client=("203.0.113.7", 40000))
+    assert all(client.get("/healthz").status_code == 200 for _ in range(200))
+    assert all(client.get("/api/v1/history").status_code == 200 for _ in range(70))

@@ -87,11 +87,11 @@ def parse_utc(text: str) -> datetime | None:
     """
     try:
         parsed = datetime.fromisoformat(text.strip())
-    except (ValueError, AttributeError):
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            return None
+        return parsed.astimezone(UTC)
+    except (ValueError, AttributeError, OverflowError):  # overflow: e.g. 0001-01-01T00:00+01:00
         return None
-    if parsed.tzinfo is None or parsed.utcoffset() is None:
-        return None
-    return parsed.astimezone(UTC)
 
 
 def hour_start(moment: datetime) -> datetime:

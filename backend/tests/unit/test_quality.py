@@ -91,6 +91,8 @@ def test_assess(value: RawWindSpeed, unit: str, speed: float | None, flag: Quali
         ("2026-01-01T01:00:00+02:00", datetime(2025, 12, 31, 23, tzinfo=UTC)),
         ("2026-07-20T14:00:00", None),  # naive
         ("not a date", None),
+        ("0001-01-01T00:00+01:00", None),  # before datetime.min in UTC (OverflowError)
+        ("9999-12-31T23:00-02:00", None),  # after datetime.max in UTC
     ],
 )
 def test_parse_utc(text: str, expected: datetime | None) -> None:

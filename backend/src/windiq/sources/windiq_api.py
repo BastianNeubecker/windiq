@@ -3,8 +3,10 @@
 Handles OAuth client-credentials tokens (cached, refreshed 60 s before expiry,
 re-acquired once on 401), retries with exponential backoff and full jitter for
 5xx/429/network errors (honouring ``Retry-After``), proactive throttling on
-``X-RateLimit-Remaining``, and cursor pagination. Counters for metrics live in
-``WindIQApiClient.stats``. Tokens and secrets are never logged.
+``X-RateLimit-Remaining``, and cursor pagination. Every response body is streamed with a
+size cap (``max_response_bytes``) and a wall-clock deadline per attempt
+(``request_deadline_seconds``; httpx's own timeout only bounds each single read).
+Counters for metrics live in ``WindIQApiClient.stats``. Tokens and secrets are never logged.
 """
 
 from __future__ import annotations
@@ -54,6 +56,10 @@ MEASUREMENTS_PATH = "/v1/measurements"
 
 MAX_PAGE_SIZE = 500
 TOKEN_REFRESH_MARGIN_SECONDS = 60.0
+MAX_RESPONSE_BYTES = 10 * 1024 * 1024
+"""Cap on a decoded response body. A full page of 500 rows is about 80 KB."""
+REQUEST_DEADLINE_SECONDS = 60.0
+"""Wall-clock limit for one attempt (headers and body), against slowly dribbling bodies."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -195,6 +201,8 @@ class WindIQApiClient:
         retry: RetryPolicy | None = None,
         throttle: ThrottlePolicy | None = None,
         page_size: int = MAX_PAGE_SIZE,
+        max_response_bytes: int = MAX_RESPONSE_BYTES,
+        request_deadline_seconds: float = REQUEST_DEADLINE_SECONDS,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
         rng: random.Random | None = None,
@@ -215,6 +223,8 @@ class WindIQApiClient:
         self._retry = retry or RetryPolicy()
         self._throttle = throttle or ThrottlePolicy()
         self._page_size = page_size
+        self._max_response_bytes = max_response_bytes
+        self._request_deadline = request_deadline_seconds
         self._sleep = sleep
         self._clock = clock
         self._rng = rng or random.Random()  # noqa: S311  # jitter, not crypto
@@ -427,8 +437,8 @@ class WindIQApiClient:
             retry_after: float | None = None
             last_status: int | None = None
             try:
-                response = self._http.request(
-                    method, url, params=params, headers=headers, json=json
+                response = self._send_bounded(
+                    self._http.build_request(method, url, params=params, headers=headers, json=json)
                 )
             except httpx.TransportError as exc:
                 reason = "timeout" if isinstance(exc, httpx.TimeoutException) else "transport_error"
@@ -477,6 +487,54 @@ class WindIQApiClient:
             )
             self._sleep(delay)
         raise AssertionError("unreachable")  # pragma: no cover
+
+    def _send_bounded(self, request: httpx.Request) -> httpx.Response:
+        """Send and read the body within the size cap and the per-attempt deadline.
+
+        Too large raises ``SourceProtocolError`` (not retried: the next attempt would get
+        the same body); over the deadline raises ``httpx.ReadTimeout`` (retried like any
+        timeout). Returns a fully read response.
+        """
+        deadline = self._clock() + self._request_deadline
+        path = request.url.path
+        response = self._http.send(request, stream=True)
+        try:
+            declared = _parse_int_header(response.headers, "content-length")
+            if declared is not None and declared > self._max_response_bytes:
+                raise self._too_large(path, declared)
+            chunks: list[bytes] = []
+            size = 0
+            for chunk in response.iter_bytes():  # decoded: also bounds gzip bombs
+                size += len(chunk)
+                if size > self._max_response_bytes:
+                    raise self._too_large(path, size)
+                if self._clock() > deadline:
+                    msg = (
+                        f"response from {path} exceeded the {self._request_deadline:.0f}s deadline"
+                    )
+                    raise httpx.ReadTimeout(msg, request=request)
+                chunks.append(chunk)
+        finally:
+            response.close()
+        # Rebuild with the decoded body; drop headers that described the encoded one.
+        headers = [
+            (k, v)
+            for k, v in response.headers.raw
+            if k.lower() not in (b"content-encoding", b"content-length", b"transfer-encoding")
+        ]
+        return httpx.Response(
+            response.status_code,
+            headers=headers,
+            content=b"".join(chunks),
+            request=request,
+            extensions=response.extensions,
+        )
+
+    def _too_large(self, path: str, size: int) -> SourceProtocolError:
+        self.stats.errors_by_kind["response_too_large"] += 1
+        return SourceProtocolError(
+            f"response from {path} exceeds {self._max_response_bytes} bytes (got {size}+)"
+        )
 
     def _note_rate_limit(self, headers: Mapping[str, str]) -> None:
         remaining = _parse_int_header(headers, "x-ratelimit-remaining")
