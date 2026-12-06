@@ -5,7 +5,24 @@ import { NextResponse, type NextRequest } from "next/server";
  * its own inline scripts. No third-party origins are allowed; fonts are self-hosted by next/font.
  * Inline style attributes (chart geometry) are allowed via style-src-attr only.
  */
+/** Old role views (`/?sicht=…`, removed in v2) and the page that now answers their question. */
+export const LEGACY_VIEWS: Record<string, string> = {
+  uebersicht: "/",
+  projektierer: "/wind",
+  gutachter: "/daten",
+  bank: "/",
+  betrieb: "/betrieb",
+};
+
 export function proxy(request: NextRequest) {
+  const sicht = request.nextUrl.searchParams.get("sicht");
+  if (sicht !== null) {
+    const url = request.nextUrl.clone();
+    url.pathname = LEGACY_VIEWS[sicht] ?? "/";
+    url.searchParams.delete("sicht");
+    return NextResponse.redirect(url, 308);
+  }
+
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const dev = process.env.NODE_ENV === "development";
   const csp = [

@@ -44,10 +44,3 @@ export function classifyMonths(
   });
 }
 
-/** Arithmetic mean of fully contained months; null if there is none. */
-export function meanOfFullMonths(rows: MonthRow[]): { mean: number; from: string; to: string; count: number } | null {
-  const full = rows.filter((r) => r.partial === null);
-  if (full.length === 0) return null;
-  const mean = full.reduce((s, r) => s + r.grossMwh, 0) / full.length;
-  return { mean, from: full[0]!.month, to: full[full.length - 1]!.month, count: full.length };
-}

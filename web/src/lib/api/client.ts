@@ -1,12 +1,13 @@
 import "server-only";
+import { connection } from "next/server";
+import { cache } from "react";
 import type { z } from "zod";
 import {
-  changelogSchema,
-  historySchema,
   monthlySchema,
   powerCurveSchema,
   qualitySchema,
   runsSchema,
+  statusPageSchema,
   statusSchema,
   windRoseSchema,
   yieldSchema,
@@ -50,12 +51,21 @@ export async function getJson<S extends z.ZodType>(
   schema: S,
   opts: { acceptErrorBody?: boolean } = {},
 ): Promise<Result<z.infer<S>>> {
+  return fetchJson(`${apiBaseUrl()}${path}`, path, schema, { ...opts, revalidate: REVALIDATE_S, timeoutMs: TIMEOUT_MS });
+}
+
+async function fetchJson<S extends z.ZodType>(
+  url: string,
+  path: string,
+  schema: S,
+  opts: { acceptErrorBody?: boolean; revalidate: number; timeoutMs: number },
+): Promise<Result<z.infer<S>>> {
   let res: Response;
   try {
-    res = await fetch(`${apiBaseUrl()}${path}`, {
+    res = await fetch(url, {
       headers: { accept: "application/json" },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-      ...(REVALIDATE_S > 0 ? { next: { revalidate: REVALIDATE_S } } : { cache: "no-store" as const }),
+      signal: AbortSignal.timeout(opts.timeoutMs),
+      ...(opts.revalidate > 0 ? { next: { revalidate: opts.revalidate } } : { cache: "no-store" as const }),
     });
   } catch (err) {
     console.error(
@@ -94,25 +104,56 @@ export async function getJson<S extends z.ZodType>(
   return { ok: true, data: parsed.data };
 }
 
-export const RUNS_LIMIT = 8;
-export const HISTORY_LIMIT = 500;
-export const CHANGELOG_LIMIT = 50;
+/** Runs loaded for the operations page: enough to find the latest failure streak (about 8 h). */
+export const RUNS_LIMIT = 100;
 
-/** Everything the page shows, fetched in parallel. One failing endpoint only affects its section. */
-export async function loadDashboard() {
-  const [yieldR, monthly, windRose, powerCurve, quality, history, changelog, status, runs] =
-    await Promise.all([
-      getJson("/api/v1/yield", yieldSchema),
-      getJson("/api/v1/yield/monthly", monthlySchema),
-      getJson("/api/v1/yield/wind-rose", windRoseSchema),
-      getJson("/api/v1/yield/power-curve", powerCurveSchema),
-      getJson("/api/v1/quality", qualitySchema),
-      getJson(`/api/v1/history?limit=${HISTORY_LIMIT}`, historySchema),
-      getJson(`/api/v1/changelog?limit=${CHANGELOG_LIMIT}`, changelogSchema),
-      getJson("/api/v1/status", statusSchema, { acceptErrorBody: true }),
-      getJson(`/api/v1/runs?limit=${RUNS_LIMIT}`, runsSchema),
-    ]);
-  return { yieldR, monthly, windRose, powerCurve, quality, history, changelog, status, runs };
+/**
+ * Status and headline result, needed by every page (header, banner, hero). `cache` dedupes the
+ * two requests within one render. `connection()` keeps every page dynamic: the CSP nonce is
+ * per request, so nothing may be prerendered at build time.
+ */
+export const loadCore = cache(async () => {
+  await connection();
+  const [yieldR, status] = await Promise.all([
+    getJson("/api/v1/yield", yieldSchema),
+    getJson("/api/v1/status", statusSchema, { acceptErrorBody: true }),
+  ]);
+  return { yieldR, status, now: Date.now() };
+});
+export type Core = Awaited<ReturnType<typeof loadCore>>;
+
+export function loadQuality() {
+  return getJson("/api/v1/quality", qualitySchema);
 }
 
-export type Dashboard = Awaited<ReturnType<typeof loadDashboard>>;
+export function loadWind() {
+  return Promise.all([
+    getJson("/api/v1/yield/monthly", monthlySchema),
+    getJson("/api/v1/yield/wind-rose", windRoseSchema),
+    getJson("/api/v1/yield/power-curve", powerCurveSchema),
+  ]).then(([monthly, windRose, powerCurve]) => ({ monthly, windRose, powerCurve }));
+}
+
+export function loadRuns() {
+  return getJson(`/api/v1/runs?limit=${RUNS_LIMIT}`, runsSchema);
+}
+
+const STATUS_PAGE_JSON_DEFAULT = "https://windiq-status.betteruptime.com/index.json";
+
+/** Availability per monitor from the public Better Stack status page, fetched server-side. */
+export function loadStatusPage() {
+  const raw = process.env.STATUS_PAGE_JSON_URL ?? STATUS_PAGE_JSON_DEFAULT;
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return Promise.resolve({ ok: false, kind: "invalid" } as const);
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") {
+    return Promise.resolve({ ok: false, kind: "invalid" } as const);
+  }
+  return fetchJson(url.toString(), "status-page", statusPageSchema, {
+    revalidate: REVALIDATE_S > 0 ? 300 : 0,
+    timeoutMs: 4_000,
+  });
+}

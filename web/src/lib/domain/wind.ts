@@ -55,16 +55,6 @@ export function sectorShares(data: WindRoseData): SectorShare[] {
   }));
 }
 
-/** Sector where energy share exceeds the hour share the most (the example sentence). */
-export function mostEnergeticSector(shares: SectorShare[]): SectorShare | null {
-  let best: SectorShare | null = null;
-  for (const s of shares) {
-    if (s.energyShare === null) continue;
-    if (!best || s.energyShare - s.frequency > best.energyShare! - best.frequency) best = s;
-  }
-  return best;
-}
-
 /** Lowest wind speed at which the curve reaches rated power. */
 export function ratedSpeed(pc: PowerCurveData): number | null {
   const p = pc.curve.find((c) => c.power_kw >= pc.rated_power_kw - 1e-6);
@@ -74,4 +64,80 @@ export function ratedSpeed(pc: PowerCurveData): number | null {
 /** Power-law wind profile v(h) = v_ref · (h / h_ref)^α. */
 export function profileSpeed(vRef: number, hRef: number, h: number, alpha: number): number {
   return vRef * (h / hRef) ** alpha;
+}
+
+export interface SectorWindow {
+  indices: number[]; // positions in `shares`, in circular order
+  first: SectorShare;
+  last: SectorShare;
+  energyShare: number;
+  hourShare: number;
+}
+
+/**
+ * The `k` neighbouring sectors with the largest combined energy share (circular). Null without
+ * energy or with fewer than `k` sectors.
+ */
+export function dominantWindow(shares: SectorShare[], k = 4): SectorWindow | null {
+  const n = shares.length;
+  if (n < k || shares.every((s) => s.energyShare === null)) return null;
+  const sorted = [...shares].sort((a, b) => a.centerDeg - b.centerDeg);
+  let best: SectorWindow | null = null;
+  for (let i = 0; i < n; i++) {
+    const idx = Array.from({ length: k }, (_, j) => (i + j) % n);
+    const e = idx.reduce((s, j) => s + (sorted[j]!.energyShare ?? 0), 0);
+    if (!best || e > best.energyShare + 1e-12) {
+      best = {
+        indices: idx.map((j) => shares.indexOf(sorted[j]!)),
+        first: sorted[idx[0]!]!,
+        last: sorted[idx[k - 1]!]!,
+        energyShare: e,
+        hourShare: idx.reduce((s, j) => s + sorted[j]!.frequency, 0),
+      };
+    }
+  }
+  return best;
+}
+
+/** Hour-weighted mean hub wind speed of a set of sectors; null without hours or speeds. */
+export function meanSpeed(sectors: SectorShare[]): number | null {
+  let w = 0;
+  let sum = 0;
+  for (const s of sectors) {
+    if (s.meanHubMs === null || s.hours <= 0) continue;
+    w += s.hours;
+    sum += s.meanHubMs * s.hours;
+  }
+  return w > 0 ? sum / w : null;
+}
+
+export interface CurveBar {
+  speed: number;
+  powerKw: number;
+  mark: "cutIn" | "rated" | "cutOut" | null;
+}
+
+/** Power at every whole m/s from 0 to cut-out (linear between curve points). */
+export function powerCurveBars(pc: PowerCurveData): CurveBar[] {
+  const pts = [...pc.curve].sort((a, b) => a.wind_speed_ms - b.wind_speed_ms);
+  const at = (v: number): number => {
+    if (v < pc.cut_in_ms || v > pc.cut_out_ms) return 0;
+    const hi = pts.findIndex((p) => p.wind_speed_ms >= v);
+    if (hi === -1) return pts[pts.length - 1]?.power_kw ?? 0;
+    const b = pts[hi]!;
+    if (hi === 0 || b.wind_speed_ms === v) return b.power_kw;
+    const a = pts[hi - 1]!;
+    return a.power_kw + ((b.power_kw - a.power_kw) * (v - a.wind_speed_ms)) / (b.wind_speed_ms - a.wind_speed_ms);
+  };
+  const rated = ratedSpeed(pc);
+  const max = Math.floor(pc.cut_out_ms);
+  const bars: CurveBar[] = [];
+  for (let v = 0; v <= max; v++) {
+    let mark: CurveBar["mark"] = null;
+    if (v === Math.ceil(pc.cut_in_ms)) mark = "cutIn";
+    else if (rated !== null && v === Math.ceil(rated)) mark = "rated";
+    else if (v === max) mark = "cutOut";
+    bars.push({ speed: v, powerKw: Math.max(0, at(v)), mark });
+  }
+  return bars;
 }
