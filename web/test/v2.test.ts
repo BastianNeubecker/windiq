@@ -13,6 +13,7 @@ import { classifyMonths } from "@/lib/domain/monthly";
 import { deriveState } from "@/lib/domain/state";
 import { dominantWindow, meanSpeed, powerCurveBars, sectorShares } from "@/lib/domain/wind";
 import { fmtDayRange, fmtDurationWords, fmtSpan, fmtWhen, NBSP } from "@/lib/format";
+import { legacyTarget } from "@/proxy";
 import { fx } from "./fixtures";
 
 const ok = <T>(data: T): Result<T> => ({ ok: true, data });
@@ -264,5 +265,16 @@ describe("time formats", () => {
     expect(fmtDurationWords(50 * 3600)).toBe("2 Tagen");
     expect(fmtDayRange("2026-04-10", "2026-04-12")).toBe("10. bis 12. April");
     expect(fmtDayRange("2026-03-30", "2026-04-02")).toBe("30. März bis 2. April");
+  });
+});
+
+describe("legacy view links", () => {
+  it("maps old start-page views and ignores other paths and prototype keys", () => {
+    expect(legacyTarget("/", "gutachter")).toBe("/daten");
+    expect(legacyTarget("/", "projektierer")).toBe("/wind");
+    expect(legacyTarget("/", "constructor")).toBe("/");
+    expect(legacyTarget("/", "__proto__")).toBe("/");
+    expect(legacyTarget("/", null)).toBeNull();
+    expect(legacyTarget("/wind", "gutachter")).toBeNull();
   });
 });

@@ -117,6 +117,13 @@ test("legacy role views redirect to the matching page", async ({ page }) => {
   }
   await page.goto("/?sicht=gutachter");
   await expect(page).toHaveURL(/\/daten$/);
+  for (const sicht of ["foo", "constructor", "__proto__"]) {
+    const res = await page.request.get(`/?sicht=${sicht}`, { maxRedirects: 0 });
+    expect(res.status()).toBe(308);
+    expect(new URL(res.headers()["location"]!, "http://x").pathname).toBe("/");
+  }
+  const sub = await page.request.get("/wind?sicht=gutachter", { maxRedirects: 0 });
+  expect(sub.status()).toBe(200);
 });
 
 test("mobile menu opens, traps focus, closes on Escape and on navigation", async ({ page }) => {
