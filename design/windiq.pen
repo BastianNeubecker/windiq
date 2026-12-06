@@ -1050,7 +1050,7 @@
                                       "id": "WmSpc",
                                       "name": "t",
                                       "fill": "$amberInk",
-                                      "content": "24 h: 276 Läufe, 0 fehlgeschlagen, 29 Neuversuche, 1.279 API-Anfragen, davon 2,3 % fehlerhaft.",
+                                      "content": "P50",
                                       "fontFamily": "$fMono",
                                       "fontSize": 13,
                                       "fontWeight": "600",
@@ -1248,7 +1248,7 @@
                               "content": "MWh/a"
                             },
                             "oPKnq": {
-                              "content": "Auf 8.760 Stunden hochgerechnet, vor Verlusten"
+                              "content": "Lücken auf 8.760 Stunden ergänzt, vor Verlusten"
                             }
                           }
                         }
@@ -1266,6 +1266,7 @@
                           "id": "WHVAj",
                           "name": "Abdeckung",
                           "width": "fill_container",
+                          "height": "fill_container",
                           "stroke": "$ink",
                           "strokeWidth": {
                             "right": 1
@@ -1486,7 +1487,7 @@
                           "fill": "$ink",
                           "textGrowth": "fixed-width",
                           "width": "fill_container",
-                          "content": "Aus jeder gültigen Messstunde wird mit Nabenwind und Kennlinie ein Energiebeitrag berechnet. Die Summe wird auf das Jahresfenster hochgerechnet; danach folgen Verluste und Unsicherheitsabschlag.",
+                          "content": "Aus jeder gültigen Messstunde wird mit Nabenwind und Kennlinie ein Energiebeitrag berechnet. Fehlende und verworfene Stunden werden einzeln ergänzt; danach folgen Verluste und Unsicherheitsabschlag.",
                           "lineHeight": 1.45,
                           "fontFamily": "$fBody",
                           "fontSize": 15,
@@ -1581,7 +1582,7 @@
                               "id": "N9AGX",
                               "type": "ref",
                               "ref": "bbGQ2",
-                              "name": "lg Hochrechnung für Lücken",
+                              "name": "lg Ergänzte Lückenstunden",
                               "descendants": {
                                 "HApjG": {
                                   "fill": "#EBD3A0",
@@ -1592,7 +1593,7 @@
                                   ]
                                 },
                                 "c0aMBt": {
-                                  "content": "Hochrechnung für Lücken"
+                                  "content": "Ergänzte Lückenstunden"
                                 }
                               }
                             },
@@ -2300,7 +2301,7 @@
                                   "fill": "$ink",
                                   "textGrowth": "fixed-width",
                                   "width": "fill_container",
-                                  "content": "Hochrechnung",
+                                  "content": "Lückenfüllung",
                                   "textAlign": "center",
                                   "fontFamily": "$fCond",
                                   "fontSize": 13.5,
@@ -2313,7 +2314,7 @@
                                   "fill": "$ink2",
                                   "textGrowth": "fixed-width",
                                   "width": "fill_container",
-                                  "content": "× 8.760 / 8.586",
+                                  "content": "174 h ergänzt",
                                   "textAlign": "center",
                                   "fontFamily": "$fBody",
                                   "fontSize": 12,
@@ -3818,7 +3819,7 @@
                       "id": "Ngppm",
                       "name": "achse",
                       "fill": "$ink2",
-                      "content": "Bruttoertrag in MWh, ohne Lückenhochrechnung",
+                      "content": "Bruttoertrag in MWh aus Messwerten",
                       "fontFamily": "$fCond",
                       "fontSize": 12,
                       "fontWeight": "normal",
@@ -3960,7 +3961,8 @@
                                   "fill": "$ink2",
                                   "content": "796",
                                   "fontFamily": "$fMono",
-                                  "fontSize": 11.5
+                                  "fontSize": 11.5,
+                                  "fontWeight": "normal"
                                 },
                                 {
                                   "type": "rectangle",
@@ -4027,7 +4029,8 @@
                                   "fill": "$ink",
                                   "content": "865",
                                   "fontFamily": "$fMono",
-                                  "fontSize": 11.5
+                                  "fontSize": 11.5,
+                                  "fontWeight": "normal"
                                 },
                                 {
                                   "type": "rectangle",
@@ -4057,7 +4060,8 @@
                                   "fill": "$ink",
                                   "content": "588",
                                   "fontFamily": "$fMono",
-                                  "fontSize": 11.5
+                                  "fontSize": 11.5,
+                                  "fontWeight": "normal"
                                 },
                                 {
                                   "type": "rectangle",
@@ -4087,7 +4091,8 @@
                                   "fill": "$ink",
                                   "content": "535",
                                   "fontFamily": "$fMono",
-                                  "fontSize": 11.5
+                                  "fontSize": 11.5,
+                                  "fontWeight": "normal"
                                 },
                                 {
                                   "type": "rectangle",
@@ -4117,7 +4122,8 @@
                                   "fill": "$ink",
                                   "content": "560",
                                   "fontFamily": "$fMono",
-                                  "fontSize": 11.5
+                                  "fontSize": 11.5,
+                                  "fontWeight": "normal"
                                 },
                                 {
                                   "type": "rectangle",
@@ -4147,7 +4153,8 @@
                                   "fill": "$ink",
                                   "content": "372",
                                   "fontFamily": "$fMono",
-                                  "fontSize": 11.5
+                                  "fontSize": 11.5,
+                                  "fontWeight": "normal"
                                 },
                                 {
                                   "type": "rectangle",
@@ -4177,7 +4184,8 @@
                                   "fill": "$ink",
                                   "content": "301",
                                   "fontFamily": "$fMono",
-                                  "fontSize": 11.5
+                                  "fontSize": 11.5,
+                                  "fontWeight": "normal"
                                 },
                                 {
                                   "type": "rectangle",
@@ -4207,7 +4215,8 @@
                                   "fill": "$ink",
                                   "content": "698",
                                   "fontFamily": "$fMono",
-                                  "fontSize": 11.5
+                                  "fontSize": 11.5,
+                                  "fontWeight": "normal"
                                 },
                                 {
                                   "type": "rectangle",
@@ -4237,7 +4246,8 @@
                                   "fill": "$ink",
                                   "content": "542",
                                   "fontFamily": "$fMono",
-                                  "fontSize": 11.5
+                                  "fontSize": 11.5,
+                                  "fontWeight": "normal"
                                 },
                                 {
                                   "type": "rectangle",
@@ -4267,7 +4277,8 @@
                                   "fill": "$ink",
                                   "content": "822",
                                   "fontFamily": "$fMono",
-                                  "fontSize": 11.5
+                                  "fontSize": 11.5,
+                                  "fontWeight": "normal"
                                 },
                                 {
                                   "type": "rectangle",
@@ -4297,7 +4308,8 @@
                                   "fill": "$ink",
                                   "content": "885",
                                   "fontFamily": "$fMono",
-                                  "fontSize": 11.5
+                                  "fontSize": 11.5,
+                                  "fontWeight": "normal"
                                 },
                                 {
                                   "type": "rectangle",
@@ -4327,7 +4339,8 @@
                                   "fill": "$ink2",
                                   "content": "124",
                                   "fontFamily": "$fMono",
-                                  "fontSize": 11.5
+                                  "fontSize": 11.5,
+                                  "fontWeight": "normal"
                                 },
                                 {
                                   "type": "rectangle",
@@ -16401,7 +16414,7 @@
                       "fill": "#C7D0D8",
                       "textGrowth": "fixed-width",
                       "width": "fill_container",
-                      "content": "Brutto-AEP = Bruttosumme der gültigen Stunden × Sollstunden / gültige Stunden. Die Hochrechnung gilt für fehlende und verworfene Stunden.",
+                      "content": "Jede fehlende oder verworfene Stunde des Jahresfensters wird einzeln ergänzt. Lücken bis 3 Stunden mit gültigen Nachbarstunden: Nabenwind linear interpoliert, Energie über die Kennlinie. Längere Lücken und Lücken am Fensterrand: mittlere Energie je gültiger Stunde desselben Kalendermonats (UTC), über alle Jahre im Fenster gepoolt.",
                       "lineHeight": 1.45,
                       "fontFamily": "$fBody",
                       "fontSize": 13,
@@ -16414,7 +16427,20 @@
                       "fill": "#C7D0D8",
                       "textGrowth": "fixed-width",
                       "width": "fill_container",
-                      "content": "Die gültigen Stunden müssen für die fehlenden repräsentativ sein. Eine zusammenhängende Lücke wie im April kann diese Annahme verletzen. Mindestabdeckung für die Hochrechnung: 90,0 %.",
+                      "content": "Hat ein Kalendermonat weniger als 168 gültige Stunden, gilt das Jahresmittel je gültiger Stunde.",
+                      "lineHeight": 1.45,
+                      "fontFamily": "$fBody",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fTlZM",
+                      "name": "p",
+                      "fill": "#C7D0D8",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Mindestabdeckung für die Lückenfüllung: 90,0 %.",
                       "lineHeight": 1.45,
                       "fontFamily": "$fBody",
                       "fontSize": 13,
@@ -17581,7 +17607,7 @@
                           "fill": "$ink",
                           "textGrowth": "fixed-width",
                           "width": "fill_container",
-                          "content": "Aus jeder gültigen Messstunde wird mit Nabenwind und Kennlinie ein Energiebeitrag berechnet. Die Summe wird auf das Jahresfenster hochgerechnet; danach folgen Verluste und Unsicherheitsabschlag.",
+                          "content": "Aus jeder gültigen Messstunde wird mit Nabenwind und Kennlinie ein Energiebeitrag berechnet. Fehlende und verworfene Stunden werden einzeln ergänzt; danach folgen Verluste und Unsicherheitsabschlag.",
                           "lineHeight": 1.45,
                           "fontFamily": "$fBody",
                           "fontSize": 15,
@@ -17676,7 +17702,7 @@
                               "id": "oTT8d",
                               "type": "ref",
                               "ref": "bbGQ2",
-                              "name": "lg Hochrechnung für Lücken",
+                              "name": "lg Ergänzte Lückenstunden",
                               "descendants": {
                                 "HApjG": {
                                   "fill": "#EBD3A0",
@@ -17687,7 +17713,7 @@
                                   ]
                                 },
                                 "c0aMBt": {
-                                  "content": "Hochrechnung für Lücken"
+                                  "content": "Ergänzte Lückenstunden"
                                 }
                               }
                             },
@@ -18395,7 +18421,7 @@
                                   "fill": "$ink",
                                   "textGrowth": "fixed-width",
                                   "width": "fill_container",
-                                  "content": "Hochrechnung",
+                                  "content": "Lückenfüllung",
                                   "textAlign": "center",
                                   "fontFamily": "$fCond",
                                   "fontSize": 13.5,
@@ -18408,7 +18434,7 @@
                                   "fill": "$ink2",
                                   "textGrowth": "fixed-width",
                                   "width": "fill_container",
-                                  "content": "× 8.760 / 8.586",
+                                  "content": "174 h ergänzt",
                                   "textAlign": "center",
                                   "fontFamily": "$fBody",
                                   "fontSize": 12,
@@ -27772,7 +27798,7 @@
                       "id": "W15z4s",
                       "name": "achse",
                       "fill": "$ink2",
-                      "content": "Bruttoertrag in MWh, ohne Lückenhochrechnung",
+                      "content": "Bruttoertrag in MWh aus Messwerten",
                       "fontFamily": "$fCond",
                       "fontSize": 12,
                       "fontWeight": "normal",
@@ -27914,7 +27940,8 @@
                                   "fill": "$ink2",
                                   "content": "796",
                                   "fontFamily": "$fMono",
-                                  "fontSize": 11.5
+                                  "fontSize": 11.5,
+                                  "fontWeight": "normal"
                                 },
                                 {
                                   "type": "rectangle",
@@ -27981,7 +28008,8 @@
                                   "fill": "$ink",
                                   "content": "865",
                                   "fontFamily": "$fMono",
-                                  "fontSize": 11.5
+                                  "fontSize": 11.5,
+                                  "fontWeight": "normal"
                                 },
                                 {
                                   "type": "rectangle",
@@ -28011,7 +28039,8 @@
                                   "fill": "$ink",
                                   "content": "588",
                                   "fontFamily": "$fMono",
-                                  "fontSize": 11.5
+                                  "fontSize": 11.5,
+                                  "fontWeight": "normal"
                                 },
                                 {
                                   "type": "rectangle",
@@ -28041,7 +28070,8 @@
                                   "fill": "$ink",
                                   "content": "535",
                                   "fontFamily": "$fMono",
-                                  "fontSize": 11.5
+                                  "fontSize": 11.5,
+                                  "fontWeight": "normal"
                                 },
                                 {
                                   "type": "rectangle",
@@ -28071,7 +28101,8 @@
                                   "fill": "$ink",
                                   "content": "560",
                                   "fontFamily": "$fMono",
-                                  "fontSize": 11.5
+                                  "fontSize": 11.5,
+                                  "fontWeight": "normal"
                                 },
                                 {
                                   "type": "rectangle",
@@ -28101,7 +28132,8 @@
                                   "fill": "$ink",
                                   "content": "372",
                                   "fontFamily": "$fMono",
-                                  "fontSize": 11.5
+                                  "fontSize": 11.5,
+                                  "fontWeight": "normal"
                                 },
                                 {
                                   "type": "rectangle",
@@ -28131,7 +28163,8 @@
                                   "fill": "$ink",
                                   "content": "301",
                                   "fontFamily": "$fMono",
-                                  "fontSize": 11.5
+                                  "fontSize": 11.5,
+                                  "fontWeight": "normal"
                                 },
                                 {
                                   "type": "rectangle",
@@ -28161,7 +28194,8 @@
                                   "fill": "$ink",
                                   "content": "698",
                                   "fontFamily": "$fMono",
-                                  "fontSize": 11.5
+                                  "fontSize": 11.5,
+                                  "fontWeight": "normal"
                                 },
                                 {
                                   "type": "rectangle",
@@ -28191,7 +28225,8 @@
                                   "fill": "$ink",
                                   "content": "542",
                                   "fontFamily": "$fMono",
-                                  "fontSize": 11.5
+                                  "fontSize": 11.5,
+                                  "fontWeight": "normal"
                                 },
                                 {
                                   "type": "rectangle",
@@ -28221,7 +28256,8 @@
                                   "fill": "$ink",
                                   "content": "822",
                                   "fontFamily": "$fMono",
-                                  "fontSize": 11.5
+                                  "fontSize": 11.5,
+                                  "fontWeight": "normal"
                                 },
                                 {
                                   "type": "rectangle",
@@ -28251,7 +28287,8 @@
                                   "fill": "$ink",
                                   "content": "885",
                                   "fontFamily": "$fMono",
-                                  "fontSize": 11.5
+                                  "fontSize": 11.5,
+                                  "fontWeight": "normal"
                                 },
                                 {
                                   "type": "rectangle",
@@ -28281,7 +28318,8 @@
                                   "fill": "$ink2",
                                   "content": "124",
                                   "fontFamily": "$fMono",
-                                  "fontSize": 11.5
+                                  "fontSize": 11.5,
+                                  "fontWeight": "normal"
                                 },
                                 {
                                   "type": "rectangle",
@@ -32496,7 +32534,7 @@
                       "fill": "#C7D0D8",
                       "textGrowth": "fixed-width",
                       "width": "fill_container",
-                      "content": "Brutto-AEP = Bruttosumme der gültigen Stunden × Sollstunden / gültige Stunden. Die Hochrechnung gilt für fehlende und verworfene Stunden.",
+                      "content": "Jede fehlende oder verworfene Stunde des Jahresfensters wird einzeln ergänzt. Lücken bis 3 Stunden mit gültigen Nachbarstunden: Nabenwind linear interpoliert, Energie über die Kennlinie. Längere Lücken und Lücken am Fensterrand: mittlere Energie je gültiger Stunde desselben Kalendermonats (UTC), über alle Jahre im Fenster gepoolt.",
                       "lineHeight": 1.45,
                       "fontFamily": "$fBody",
                       "fontSize": 13,
@@ -32509,7 +32547,7 @@
                       "fill": "#C7D0D8",
                       "textGrowth": "fixed-width",
                       "width": "fill_container",
-                      "content": "Die gültigen Stunden müssen für die fehlenden repräsentativ sein. Eine zusammenhängende Lücke wie im April kann diese Annahme verletzen. Mindestabdeckung für die Hochrechnung: 90,0 %.",
+                      "content": "Hat ein Kalendermonat weniger als 168 gültige Stunden, gilt das Jahresmittel je gültiger Stunde.",
                       "lineHeight": 1.45,
                       "fontFamily": "$fBody",
                       "fontSize": 13,
@@ -32670,6 +32708,19 @@
                       "fontWeight": "normal"
                     }
                   ]
+                },
+                {
+                  "type": "text",
+                  "id": "uJcDE",
+                  "name": "p",
+                  "fill": "#C7D0D8",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "content": "Mindestabdeckung für die Lückenfüllung: 90,0 %.",
+                  "lineHeight": 1.45,
+                  "fontFamily": "$fBody",
+                  "fontSize": 13,
+                  "fontWeight": "normal"
                 }
               ]
             },
@@ -33411,7 +33462,7 @@
                   "fill": "$ink",
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
-                  "content": "Aus jeder gültigen Messstunde wird mit Nabenwind und Kennlinie ein Energiebeitrag berechnet. Danach folgen Hochrechnung, Verluste und Unsicherheitsabschlag.",
+                  "content": "Aus jeder gültigen Messstunde wird mit Nabenwind und Kennlinie ein Energiebeitrag berechnet. Fehlende und verworfene Stunden werden einzeln ergänzt; danach folgen Verluste und Unsicherheitsabschlag.",
                   "lineHeight": 1.45,
                   "fontFamily": "$fBody",
                   "fontSize": 13.5,
@@ -33483,7 +33534,7 @@
                     {
                       "type": "frame",
                       "id": "u9eYj",
-                      "name": "z Hochrechnung",
+                      "name": "z Lückenfüllung",
                       "width": "fill_container",
                       "gap": 8,
                       "alignItems": "center",
@@ -33495,7 +33546,7 @@
                           "fill": "$ink",
                           "textGrowth": "fixed-width",
                           "width": 104,
-                          "content": "Hochrechnung",
+                          "content": "Lückenfüllung",
                           "fontFamily": "$fCond",
                           "fontSize": 12.5,
                           "fontWeight": "500"
@@ -35219,7 +35270,7 @@
                   "fill": "$ink2",
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
-                  "content": "Brutto aus gültigen Messstunden, ohne Lückenhochrechnung, MWh",
+                  "content": "Brutto aus gültigen Messstunden, MWh",
                   "fontFamily": "$fBody",
                   "fontSize": 12.5,
                   "fontWeight": "normal"
@@ -44413,7 +44464,20 @@
                   "fill": "#C7D0D8",
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
-                  "content": "Brutto-AEP = Bruttosumme der gültigen Stunden × Sollstunden / gültige Stunden. Mindestabdeckung für die Hochrechnung: 90,0 %.",
+                  "content": "Jede fehlende oder verworfene Stunde des Jahresfensters wird einzeln ergänzt. Lücken bis 3 Stunden mit gültigen Nachbarstunden: Nabenwind linear interpoliert, Energie über die Kennlinie. Längere Lücken und Lücken am Fensterrand: mittlere Energie je gültiger Stunde desselben Kalendermonats (UTC), über alle Jahre im Fenster gepoolt.",
+                  "lineHeight": 1.45,
+                  "fontFamily": "$fBody",
+                  "fontSize": 13,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "C6ZcjG",
+                  "name": "p",
+                  "fill": "#C7D0D8",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "content": "Mindestabdeckung für die Lückenfüllung: 90,0 %.",
                   "lineHeight": 1.45,
                   "fontFamily": "$fBody",
                   "fontSize": 13,
@@ -45194,7 +45258,7 @@
                               "content": "MWh/a"
                             },
                             "oPKnq": {
-                              "content": "Auf 8.760 Stunden hochgerechnet, vor Verlusten"
+                              "content": "Lücken auf 8.760 Stunden ergänzt, vor Verlusten"
                             }
                           }
                         }
@@ -45212,6 +45276,7 @@
                           "id": "bK8Tm",
                           "name": "Abdeckung",
                           "width": "fill_container",
+                          "height": "fill_container",
                           "stroke": "$ink",
                           "strokeWidth": {
                             "right": 1
