@@ -104,7 +104,7 @@ Monatsmittel würde diese Information verschenken. Die Grenze von 3 Stunden ist 
 Ermessensentscheidung, nicht angepasst an die Daten.
 
 Verworfen habe ich außerdem: Interpolation auch über lange Lücken (über drei Tage eine
-Gerade durch den Wind ist ohne Aussage) und eine Korrelation mit Reanalysedaten (MCP). MCP
+Gerade durch den Wind ist ohne Aussage) und eine Korrelation mit Reanalysedaten (MCP, Measure-Correlate-Predict). MCP
 wäre in einem Gutachten der richtige Weg für lange Lücken und für die Langzeitkorrektur, setzt
 aber eine zweite Datenquelle voraus, die im Case nicht vorgesehen ist.
 
