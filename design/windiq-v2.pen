@@ -9850,212 +9850,26 @@
           "name": "Mast Section",
           "width": "fill_container",
           "fill": "$bg",
-          "gap": 80,
+          "layout": "vertical",
+          "gap": 32,
           "padding": [
             88,
             160,
             48,
             160
           ],
-          "alignItems": "center",
           "children": [
             {
               "type": "frame",
-              "id": "Bf98f",
-              "name": "Diagram Panel",
-              "width": 520,
-              "height": 400,
-              "fill": "$card",
-              "cornerRadius": 12,
-              "stroke": "$border",
-              "strokeWidth": 1,
-              "strokeAlignment": "inner",
-              "layout": "none",
-              "children": [
-                {
-                  "type": "rectangle",
-                  "id": "dCgT7",
-                  "x": 40,
-                  "y": 340,
-                  "name": "Ground",
-                  "fill": "$navy",
-                  "width": 440,
-                  "height": 1
-                },
-                {
-                  "type": "rectangle",
-                  "id": "MbDtZ",
-                  "x": 112,
-                  "y": 48,
-                  "name": "Mast",
-                  "fill": "#9AA8BC",
-                  "width": 2,
-                  "height": 292
-                },
-                {
-                  "type": "rectangle",
-                  "id": "Y2SLW8",
-                  "x": 40,
-                  "y": 140,
-                  "name": "Guide 100 m",
-                  "fill": "$border",
-                  "width": 72,
-                  "height": 1
-                },
-                {
-                  "type": "text",
-                  "id": "s4aJ0p",
-                  "x": 40,
-                  "y": 120,
-                  "name": "H 100 m",
-                  "fill": "$muted",
-                  "content": "100 m",
-                  "fontFamily": "$f-mono",
-                  "fontSize": 12,
-                  "fontWeight": "normal"
-                },
-                {
-                  "type": "rectangle",
-                  "cornerRadius": [
-                    0,
-                    2,
-                    2,
-                    0
-                  ],
-                  "id": "xW35Y",
-                  "x": 114,
-                  "y": 134,
-                  "name": "Speed 100 m",
-                  "fill": "#8FB0DF",
-                  "width": 265,
-                  "height": 12
-                },
-                {
-                  "type": "text",
-                  "id": "Ss0Zq",
-                  "x": 391,
-                  "y": 128,
-                  "name": "V 100 m",
-                  "fill": "$navy",
-                  "content": "5,53 m/s",
-                  "fontFamily": "$f-head",
-                  "fontSize": 18,
-                  "fontWeight": "500"
-                },
-                {
-                  "type": "text",
-                  "id": "alatR",
-                  "x": 391,
-                  "y": 150,
-                  "name": "S 100 m",
-                  "fill": "$subtle",
-                  "content": "gemessen",
-                  "fontFamily": "$f-mono",
-                  "fontSize": 11,
-                  "fontWeight": "normal",
-                  "letterSpacing": 0.4
-                },
-                {
-                  "type": "rectangle",
-                  "id": "iMAvk",
-                  "x": 40,
-                  "y": 60,
-                  "name": "Guide 140 m",
-                  "fill": "$border",
-                  "width": 72,
-                  "height": 1
-                },
-                {
-                  "type": "text",
-                  "id": "yyTv7",
-                  "x": 40,
-                  "y": 40,
-                  "name": "H 140 m",
-                  "fill": "$muted",
-                  "content": "140 m",
-                  "fontFamily": "$f-mono",
-                  "fontSize": 12,
-                  "fontWeight": "normal"
-                },
-                {
-                  "type": "rectangle",
-                  "cornerRadius": [
-                    0,
-                    2,
-                    2,
-                    0
-                  ],
-                  "id": "VHBLD",
-                  "x": 114,
-                  "y": 54,
-                  "name": "Speed 140 m",
-                  "fill": "$blue",
-                  "width": 284,
-                  "height": 12
-                },
-                {
-                  "type": "text",
-                  "id": "I307d",
-                  "x": 410,
-                  "y": 48,
-                  "name": "V 140 m",
-                  "fill": "$navy",
-                  "content": "5,92 m/s",
-                  "fontFamily": "$f-head",
-                  "fontSize": 18,
-                  "fontWeight": "500"
-                },
-                {
-                  "type": "text",
-                  "id": "PbUrk",
-                  "x": 410,
-                  "y": 70,
-                  "name": "S 140 m",
-                  "fill": "$subtle",
-                  "content": "Nabenhöhe",
-                  "fontFamily": "$f-mono",
-                  "fontSize": 11,
-                  "fontWeight": "normal",
-                  "letterSpacing": 0.4
-                },
-                {
-                  "type": "text",
-                  "id": "IqIDz",
-                  "x": 40,
-                  "y": 348,
-                  "name": "H0",
-                  "fill": "$muted",
-                  "content": "0 m",
-                  "fontFamily": "$f-mono",
-                  "fontSize": 12,
-                  "fontWeight": "normal"
-                },
-                {
-                  "type": "text",
-                  "id": "cSzDT",
-                  "x": 114,
-                  "y": 348,
-                  "name": "Caption",
-                  "fill": "$subtle",
-                  "content": "Mittlere Windgeschwindigkeit im Fenster",
-                  "fontFamily": "$f-mono",
-                  "fontSize": 11,
-                  "fontWeight": "normal",
-                  "letterSpacing": 0.4
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "gIrqM",
-              "name": "Shear Text",
+              "id": "KqwK5",
+              "name": "Heading",
               "width": "fill_container",
               "layout": "vertical",
-              "gap": 20,
+              "gap": 12,
               "children": [
                 {
                   "type": "text",
-                  "id": "hv9NF",
+                  "id": "C3LJxU",
                   "name": "H2",
                   "fill": "$navy",
                   "content": "Vom Mast zur Nabe.",
@@ -10066,29 +9880,671 @@
                 },
                 {
                   "type": "text",
-                  "id": "d6FPI7",
-                  "name": "Body",
+                  "id": "ehLJt",
+                  "name": "Sub",
                   "fill": "$muted",
-                  "textGrowth": "fixed-width",
-                  "width": "fill_container",
-                  "content": "Gemessen wird auf 100 m, die Anlage steht auf 140 m. Die Geschwindigkeit wird mit dem Potenzgesetz hochgerechnet, Stunde für Stunde.",
-                  "lineHeight": 1.55,
+                  "content": "Gemessen wird auf 100 m, die Anlage dreht auf 140 m. Höhen maßstäblich, horizontaler Abstand schematisch.",
                   "fontFamily": "$f-body",
-                  "fontSize": 16,
+                  "fontSize": 17,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "T8rEcY",
+              "name": "Diagram Card",
+              "clip": true,
+              "width": "fill_container",
+              "height": 560,
+              "fill": "$card",
+              "cornerRadius": 12,
+              "stroke": "$border",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "layout": "none",
+              "children": [
+                {
+                  "type": "path",
+                  "id": "WBxd3",
+                  "x": 0,
+                  "y": 0,
+                  "name": "Grid",
+                  "geometry": "M72 380h1016m-1016-100h1016m-1016-100h1016m-1016-100h1016",
+                  "viewBox": [
+                    0,
+                    0,
+                    1120,
+                    560
+                  ],
+                  "width": 1120,
+                  "height": 560,
+                  "stroke": "#EEF1F6",
+                  "strokeWidth": 1
+                },
+                {
+                  "type": "text",
+                  "id": "R91K4x",
+                  "x": 32,
+                  "y": 473,
+                  "name": "H0",
+                  "fill": "$subtle",
+                  "textGrowth": "fixed-width",
+                  "width": 28,
+                  "content": "0",
+                  "textAlign": "right",
+                  "fontFamily": "$f-mono",
+                  "fontSize": 11,
                   "fontWeight": "normal"
                 },
                 {
-                  "type": "frame",
-                  "id": "IVYv5",
-                  "name": "Formula",
-                  "width": "fill_container",
-                  "fill": "$card",
-                  "cornerRadius": 8,
-                  "stroke": "$border",
+                  "type": "text",
+                  "id": "dT0Kf",
+                  "x": 32,
+                  "y": 373,
+                  "name": "H50",
+                  "fill": "$subtle",
+                  "textGrowth": "fixed-width",
+                  "width": 28,
+                  "content": "50",
+                  "textAlign": "right",
+                  "fontFamily": "$f-mono",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "rVsf8",
+                  "x": 32,
+                  "y": 273,
+                  "name": "H100",
+                  "fill": "$subtle",
+                  "textGrowth": "fixed-width",
+                  "width": 28,
+                  "content": "100",
+                  "textAlign": "right",
+                  "fontFamily": "$f-mono",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "XEPUq",
+                  "x": 32,
+                  "y": 173,
+                  "name": "H150",
+                  "fill": "$subtle",
+                  "textGrowth": "fixed-width",
+                  "width": 28,
+                  "content": "150",
+                  "textAlign": "right",
+                  "fontFamily": "$f-mono",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "wSmr2",
+                  "x": 32,
+                  "y": 73,
+                  "name": "H200",
+                  "fill": "$subtle",
+                  "textGrowth": "fixed-width",
+                  "width": 28,
+                  "content": "200",
+                  "textAlign": "right",
+                  "fontFamily": "$f-mono",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "PTs9I",
+                  "x": 32,
+                  "y": 28,
+                  "name": "H unit",
+                  "fill": "$subtle",
+                  "content": "h [m]",
+                  "fontFamily": "$f-mono",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "path",
+                  "id": "gZZin",
+                  "x": 0,
+                  "y": 0,
+                  "name": "Guys",
+                  "geometry": "M150 300l-58 180m58-180l58 180m-58-100l-34 100m34-100l34 100",
+                  "viewBox": [
+                    0,
+                    0,
+                    1120,
+                    560
+                  ],
+                  "width": 1120,
+                  "height": 560,
+                  "stroke": "#C3CCDA",
+                  "strokeWidth": 1
+                },
+                {
+                  "type": "path",
+                  "id": "K49gvc",
+                  "x": 0,
+                  "y": 0,
+                  "name": "Mast",
+                  "geometry": "M144 480v-200m12 200v-200m-12 200l12-20m0 0l-12-20m0 0l12-20m0 0l-12-20m0 0l12-20m0 0l-12-20m0 0l12-20m0 0l-12-20m0 0l12-20m0 0l-12-20m12 4h18",
+                  "viewBox": [
+                    0,
+                    0,
+                    1120,
+                    560
+                  ],
+                  "width": 1120,
+                  "height": 560,
+                  "stroke": "$navy",
+                  "strokeWidth": 1.25
+                },
+                {
+                  "type": "ellipse",
+                  "id": "H49UZW",
+                  "x": 174,
+                  "y": 280,
+                  "name": "Sensor",
+                  "fill": "#FFFFFF",
+                  "width": 8,
+                  "height": 8,
+                  "stroke": "$navy",
+                  "strokeWidth": 1.25
+                },
+                {
+                  "type": "path",
+                  "id": "s7i87P",
+                  "x": 0,
+                  "y": 0,
+                  "name": "Axis v0",
+                  "geometry": "M280 480v-416",
+                  "viewBox": [
+                    0,
+                    0,
+                    1120,
+                    560
+                  ],
+                  "width": 1120,
+                  "height": 560,
+                  "stroke": "#DDE2EA",
                   "strokeWidth": 1,
+                  "strokeDash": [
+                    2,
+                    4
+                  ]
+                },
+                {
+                  "type": "path",
+                  "id": "QDOXl",
+                  "x": 0,
+                  "y": 0,
+                  "name": "Profile measured",
+                  "geometry": "M425.3 472l12.3-4 9.3-4 7.6-4 6.5-4 5.7-4 5-4 4.6-4 4.2-4 3.9-4 3.5-4 3.4-4 3.2-4 2.9-4 2.9-4 2.6-4 2.6-4 2.5-4 2.3-4 2.3-4 2.1-4 2.1-4 2.1-4 1.9-4 1.9-4 1.9-4 1.7-4 1.8-4 1.7-4 1.6-4 1.6-4 1.6-4 1.5-4 1.5-4 1.4-4 1.5-4 1.4-4 1.3-4 1.4-4 1.3-4 1.3-4 1.2-4 1.3-4 1.2-4 1.2-4 1.1-4 1.2-4 1.1-4 1.1-4",
+                  "viewBox": [
+                    0,
+                    0,
+                    1120,
+                    560
+                  ],
+                  "width": 1120,
+                  "height": 560,
+                  "stroke": "$blue",
+                  "strokeWidth": 1.5
+                },
+                {
+                  "type": "path",
+                  "id": "WIZFr",
+                  "x": 0,
+                  "y": 0,
+                  "name": "Profile extrapolated",
+                  "geometry": "M556.6 280l1.1-4 1.1-4 1.1-4 1-4 1.1-4 1-4 1-4 1-4 0.9-4 1-4 1-4 0.9-4 0.9-4 0.9-4 0.9-4 0.9-4 0.9-4 0.9-4 0.8-4 0.9-4 0.8-4 0.9-4 0.8-4 0.8-4 0.8-4 0.8-4 0.8-4 0.8-4 0.7-4 0.8-4 0.8-4 0.7-4 0.7-4 0.8-4 0.7-4 0.7-4 0.7-4 0.7-4 0.7-4 0.7-4 0.7-4 0.7-4 0.7-4 0.7-4 0.6-4 0.7-4 0.6-4 0.7-4 0.6-4 0.7-4 0.6-4 0.6-4 0.7-4 0.6-4",
+                  "viewBox": [
+                    0,
+                    0,
+                    1120,
+                    560
+                  ],
+                  "width": 1120,
+                  "height": 560,
+                  "stroke": "$blue",
+                  "strokeWidth": 1.5,
+                  "strokeDash": [
+                    5,
+                    4
+                  ]
+                },
+                {
+                  "type": "path",
+                  "id": "cQLZK",
+                  "x": 0,
+                  "y": 0,
+                  "name": "Hub ref",
+                  "geometry": "M585.89167 200h204.10833",
+                  "viewBox": [
+                    0,
+                    0,
+                    1120,
+                    560
+                  ],
+                  "width": 1120,
+                  "height": 560,
+                  "stroke": "#D8AD59",
+                  "strokeWidth": 1,
+                  "strokeDash": [
+                    3,
+                    4
+                  ]
+                },
+                {
+                  "type": "path",
+                  "id": "lgKLG",
+                  "x": 0,
+                  "y": 0,
+                  "name": "Ground",
+                  "geometry": "M72 480h1016",
+                  "viewBox": [
+                    0,
+                    0,
+                    1120,
+                    560
+                  ],
+                  "width": 1120,
+                  "height": 560,
+                  "stroke": "$navy",
+                  "strokeWidth": 1
+                },
+                {
+                  "type": "path",
+                  "id": "l6nkP",
+                  "x": 0,
+                  "y": 0,
+                  "name": "V ticks",
+                  "geometry": "M280 480v5m50-5v5m50-5v5m50-5v5m50-5v5m50-5v5m50-5v5m50-5v5m50-5v5",
+                  "viewBox": [
+                    0,
+                    0,
+                    1120,
+                    560
+                  ],
+                  "width": 1120,
+                  "height": 560,
+                  "stroke": "$navy",
+                  "strokeWidth": 1
+                },
+                {
+                  "type": "text",
+                  "id": "bfeFF",
+                  "x": 268,
+                  "y": 490,
+                  "name": "V0",
+                  "fill": "$subtle",
+                  "textGrowth": "fixed-width",
+                  "width": 24,
+                  "content": "0",
+                  "textAlign": "center",
+                  "fontFamily": "$f-mono",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "U1Eax",
+                  "x": 368,
+                  "y": 490,
+                  "name": "V2",
+                  "fill": "$subtle",
+                  "textGrowth": "fixed-width",
+                  "width": 24,
+                  "content": "2",
+                  "textAlign": "center",
+                  "fontFamily": "$f-mono",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "SUXyS",
+                  "x": 468,
+                  "y": 490,
+                  "name": "V4",
+                  "fill": "$subtle",
+                  "textGrowth": "fixed-width",
+                  "width": 24,
+                  "content": "4",
+                  "textAlign": "center",
+                  "fontFamily": "$f-mono",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "B5kWQS",
+                  "x": 568,
+                  "y": 490,
+                  "name": "V6",
+                  "fill": "$subtle",
+                  "textGrowth": "fixed-width",
+                  "width": 24,
+                  "content": "6",
+                  "textAlign": "center",
+                  "fontFamily": "$f-mono",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "eJfBz",
+                  "x": 668,
+                  "y": 490,
+                  "name": "V8",
+                  "fill": "$subtle",
+                  "textGrowth": "fixed-width",
+                  "width": 24,
+                  "content": "8",
+                  "textAlign": "center",
+                  "fontFamily": "$f-mono",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "f0adFZ",
+                  "x": 280,
+                  "y": 510,
+                  "name": "V unit",
+                  "fill": "$subtle",
+                  "content": "v [m/s], Mittel im Fenster",
+                  "fontFamily": "$f-mono",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "ellipse",
+                  "id": "x3dSL",
+                  "x": 552.635,
+                  "y": 276,
+                  "name": "Point 100",
+                  "fill": "$navy",
+                  "width": 8,
+                  "height": 8
+                },
+                {
+                  "type": "frame",
+                  "id": "as2Fm",
+                  "x": 572.635,
+                  "y": 290,
+                  "name": "Label 100",
+                  "layout": "vertical",
+                  "gap": 2,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "iszu1",
+                      "name": "Eyebrow",
+                      "fill": "$subtle",
+                      "content": "MESSUNG 100 M",
+                      "fontFamily": "$f-mono",
+                      "fontSize": 11,
+                      "fontWeight": "normal",
+                      "letterSpacing": 0.3
+                    },
+                    {
+                      "type": "text",
+                      "id": "Yzg2z",
+                      "name": "Value",
+                      "fill": "$navy",
+                      "content": "5,53 m/s",
+                      "fontFamily": "$f-head",
+                      "fontSize": 24,
+                      "fontWeight": "500",
+                      "letterSpacing": -0.4
+                    },
+                    {
+                      "type": "text",
+                      "id": "nDsOR",
+                      "name": "Note",
+                      "fill": "$muted",
+                      "content": "Mittel aus 8.586 gültigen Stunden",
+                      "fontFamily": "$f-body",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "kaLy0",
+                  "x": 603.8916662887044,
+                  "y": 114,
+                  "name": "Label 140",
+                  "layout": "vertical",
+                  "gap": 2,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "aNbXJ",
+                      "name": "Eyebrow",
+                      "fill": "$navy",
+                      "content": "NABENHÖHE 140 M",
+                      "fontFamily": "$f-mono",
+                      "fontSize": 11,
+                      "fontWeight": "normal",
+                      "letterSpacing": 0.3
+                    },
+                    {
+                      "type": "text",
+                      "id": "BL8q3",
+                      "name": "Value",
+                      "fill": "$navy",
+                      "content": "5,92 m/s",
+                      "fontFamily": "$f-head",
+                      "fontSize": 24,
+                      "fontWeight": "500",
+                      "letterSpacing": -0.4
+                    },
+                    {
+                      "type": "text",
+                      "id": "a6IQjA",
+                      "name": "Note",
+                      "fill": "$muted",
+                      "content": "5,53 × (140 / 100) ^ 0,2",
+                      "fontFamily": "$f-body",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "CXp5K",
+                  "x": 610.272605870231,
+                  "y": 58,
+                  "name": "Tip top",
+                  "fill": "$subtle",
+                  "content": "208 m · 6,41 m/s",
+                  "fontFamily": "$f-mono",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "OKirc",
+                  "x": 421.0440525613965,
+                  "y": 329,
+                  "name": "Tip bottom",
+                  "fill": "$subtle",
+                  "textGrowth": "fixed-width",
+                  "width": 104,
+                  "content": "72 m · 5,18 m/s",
+                  "textAlign": "right",
+                  "fontFamily": "$f-mono",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                },
+                {
+                  "id": "ag4Ah",
+                  "type": "ref",
+                  "ref": "vmZ96",
+                  "name": "Turbine",
+                  "x": 794,
+                  "y": 64
+                },
+                {
+                  "type": "text",
+                  "id": "Xm7SP",
+                  "x": 96,
+                  "y": 508,
+                  "name": "Mast name",
+                  "fill": "$navy",
+                  "content": "Messmast WIQ-MM-01",
+                  "fontFamily": "$f-body",
+                  "fontSize": 13,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "text",
+                  "id": "IJRMc",
+                  "x": 96,
+                  "y": 526,
+                  "name": "Mast sub",
+                  "fill": "$subtle",
+                  "content": "Sensor auf 100 m",
+                  "fontFamily": "$f-mono",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "heHey",
+                  "x": 794,
+                  "y": 508,
+                  "name": "Turbine name",
+                  "fill": "$navy",
+                  "content": "Referenzanlage WIQ-T36 · 3,6 MW",
+                  "fontFamily": "$f-body",
+                  "fontSize": 13,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "text",
+                  "id": "doSYf",
+                  "x": 794,
+                  "y": 526,
+                  "name": "Turbine sub",
+                  "fill": "$subtle",
+                  "content": "Rotor Ø 136 m · Spitzen 72 bis 208 m",
+                  "fontFamily": "$f-mono",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "ellipse",
+                  "id": "p6uZni",
+                  "x": 569.8916662887044,
+                  "y": 194,
+                  "name": "Point 140",
+                  "fill": "$gold",
+                  "width": 12,
+                  "height": 12,
+                  "stroke": "#FFFFFF",
+                  "strokeWidth": 2
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "aUOk8",
+              "name": "Formula Row",
+              "width": "fill_container",
+              "height": 112,
+              "stroke": "$border",
+              "strokeWidth": {
+                "top": 1,
+                "bottom": 1
+              },
+              "strokeAlignment": "inner",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "EoG3l",
+                  "name": "F WIND AM MAST",
+                  "width": 240,
+                  "height": "fill_container",
+                  "stroke": "$border",
                   "strokeAlignment": "inner",
                   "layout": "vertical",
-                  "gap": 10,
+                  "gap": 6,
+                  "padding": [
+                    20,
+                    24,
+                    20,
+                    0
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "H0p3M",
+                      "name": "L",
+                      "fill": "$subtle",
+                      "content": "WIND AM MAST",
+                      "fontFamily": "$f-mono",
+                      "fontSize": 11,
+                      "fontWeight": "normal",
+                      "letterSpacing": 0.3
+                    },
+                    {
+                      "type": "frame",
+                      "id": "KMKBR",
+                      "name": "VR",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "u8ZmKX",
+                          "name": "V",
+                          "fill": "$navy",
+                          "content": "5,53 m/s",
+                          "fontFamily": "$f-head",
+                          "fontSize": 22,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "bnfYw",
+                      "name": "N",
+                      "fill": "$muted",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "100 m, gültige Stunden",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$f-body",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "l82wVz",
+                  "name": "F HÖHENEXPONENT α",
+                  "width": 280,
+                  "height": "fill_container",
+                  "stroke": "$border",
+                  "strokeWidth": {
+                    "left": 1
+                  },
+                  "strokeAlignment": "inner",
+                  "layout": "vertical",
+                  "gap": 6,
                   "padding": [
                     20,
                     24
@@ -10096,39 +10552,184 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "Tm7px",
-                      "name": "F1",
-                      "fill": "$navy",
-                      "content": "v_Nabe = v_Mess × (h_Nabe / h_Mess) ^ α",
+                      "id": "K65mpH",
+                      "name": "L",
+                      "fill": "$subtle",
+                      "content": "HÖHENEXPONENT α",
                       "fontFamily": "$f-mono",
-                      "fontSize": 15,
-                      "fontWeight": "normal"
+                      "fontSize": 11,
+                      "fontWeight": "normal",
+                      "letterSpacing": 0.3
+                    },
+                    {
+                      "type": "frame",
+                      "id": "LalHp",
+                      "name": "VR",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "gkCrM",
+                          "name": "V",
+                          "fill": "$navy",
+                          "content": "0,20",
+                          "fontFamily": "$f-head",
+                          "fontSize": 22,
+                          "fontWeight": "500"
+                        }
+                      ]
                     },
                     {
                       "type": "text",
-                      "id": "P4Zxc6",
-                      "name": "F2",
-                      "fill": "$blue",
-                      "content": "5,53 × (140 / 100) ^ 0,2 = 5,92 m/s",
-                      "fontFamily": "$f-mono",
-                      "fontSize": 15,
-                      "fontWeight": "600"
+                      "id": "OgHBJ",
+                      "name": "N",
+                      "fill": "$muted",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "fest aus den Stammdaten",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$f-body",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
                     }
                   ]
                 },
                 {
-                  "type": "text",
-                  "id": "y3PiwG",
-                  "name": "Note",
-                  "fill": "$subtle",
-                  "textGrowth": "fixed-width",
+                  "type": "frame",
+                  "id": "b2Gfe1",
+                  "name": "F UMRECHNUNG",
                   "width": "fill_container",
-                  "content": "α = 0,2 ist ein fester Wert aus den Stammdaten, nicht aus zwei Messhöhen bestimmt.",
-                  "lineHeight": 1.5,
-                  "fontFamily": "$f-mono",
-                  "fontSize": 12,
-                  "fontWeight": "normal",
-                  "letterSpacing": 0.4
+                  "height": "fill_container",
+                  "stroke": "$border",
+                  "strokeWidth": {
+                    "left": 1
+                  },
+                  "strokeAlignment": "inner",
+                  "layout": "vertical",
+                  "gap": 6,
+                  "padding": [
+                    20,
+                    24
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "Q65Rd",
+                      "name": "L",
+                      "fill": "$subtle",
+                      "content": "UMRECHNUNG",
+                      "fontFamily": "$f-mono",
+                      "fontSize": 11,
+                      "fontWeight": "normal",
+                      "letterSpacing": 0.3
+                    },
+                    {
+                      "type": "frame",
+                      "id": "NnxNF",
+                      "name": "VR",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "jcUqz",
+                          "name": "V",
+                          "fill": "$navy",
+                          "content": "v_Nabe = v_Mess × (140 / 100)^α",
+                          "fontFamily": "$f-mono",
+                          "fontSize": 15,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "MUkSH",
+                      "name": "N",
+                      "fill": "$muted",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Faktor 1,070 für jede gültige Stunde",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$f-body",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "DE1n8",
+                  "name": "F WIND AUF NABENHÖHE",
+                  "width": 220,
+                  "height": "fill_container",
+                  "stroke": "$border",
+                  "strokeWidth": {
+                    "left": 1
+                  },
+                  "strokeAlignment": "inner",
+                  "layout": "vertical",
+                  "gap": 6,
+                  "padding": [
+                    20,
+                    0,
+                    20,
+                    24
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "v57Ln",
+                      "name": "L",
+                      "fill": "$subtle",
+                      "content": "WIND AUF NABENHÖHE",
+                      "fontFamily": "$f-mono",
+                      "fontSize": 11,
+                      "fontWeight": "normal",
+                      "letterSpacing": 0.3
+                    },
+                    {
+                      "type": "frame",
+                      "id": "KuEXf",
+                      "name": "VR",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "ellipse",
+                          "id": "tNPtk",
+                          "name": "Dot",
+                          "fill": "$gold",
+                          "width": 8,
+                          "height": 8
+                        },
+                        {
+                          "type": "text",
+                          "id": "g5GR6x",
+                          "name": "V",
+                          "fill": "$navy",
+                          "content": "5,92 m/s",
+                          "fontFamily": "$f-head",
+                          "fontSize": 22,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "r0vUQ",
+                      "name": "N",
+                      "fill": "$muted",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "140 m",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$f-body",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    }
+                  ]
                 }
               ]
             }
@@ -16032,107 +16633,295 @@
               "children": [
                 {
                   "type": "frame",
-                  "id": "brLy1",
-                  "name": "Row 140 m",
-                  "width": "fill_container",
-                  "layout": "vertical",
-                  "gap": 6,
+                  "id": "JutwX",
+                  "name": "Diagram",
+                  "width": 318,
+                  "height": 290,
+                  "layout": "none",
                   "children": [
                     {
-                      "type": "frame",
-                      "id": "gNqx9",
-                      "name": "Top",
-                      "width": "fill_container",
-                      "justifyContent": "space_between",
-                      "children": [
-                        {
-                          "type": "text",
-                          "id": "kLu6J",
-                          "name": "L",
-                          "fill": "$muted",
-                          "content": "140 m · Nabenhöhe",
-                          "fontFamily": "$f-mono",
-                          "fontSize": 12,
-                          "fontWeight": "normal"
-                        },
-                        {
-                          "type": "text",
-                          "id": "FktLV",
-                          "name": "V",
-                          "fill": "$navy",
-                          "content": "5,92 m/s",
-                          "fontFamily": "$f-head",
-                          "fontSize": 16,
-                          "fontWeight": "500"
-                        }
+                      "type": "path",
+                      "id": "TSqhB",
+                      "x": 0,
+                      "y": 0,
+                      "name": "Grid",
+                      "geometry": "M26 200h292m-292-50h292m-292-50h292m-292-50h292",
+                      "viewBox": [
+                        0,
+                        0,
+                        318,
+                        290
+                      ],
+                      "width": 318,
+                      "height": 290,
+                      "stroke": "#EEF1F6",
+                      "strokeWidth": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "BB25P",
+                      "x": 0,
+                      "y": 244,
+                      "name": "H0",
+                      "fill": "$subtle",
+                      "textGrowth": "fixed-width",
+                      "width": 20,
+                      "content": "0",
+                      "textAlign": "right",
+                      "fontFamily": "$f-mono",
+                      "fontSize": 10,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "Q1YZV",
+                      "x": 0,
+                      "y": 144,
+                      "name": "H100",
+                      "fill": "$subtle",
+                      "textGrowth": "fixed-width",
+                      "width": 20,
+                      "content": "100",
+                      "textAlign": "right",
+                      "fontFamily": "$f-mono",
+                      "fontSize": 10,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "Q8y8Ge",
+                      "x": 0,
+                      "y": 44,
+                      "name": "H200",
+                      "fill": "$subtle",
+                      "textGrowth": "fixed-width",
+                      "width": 20,
+                      "content": "200",
+                      "textAlign": "right",
+                      "fontFamily": "$f-mono",
+                      "fontSize": 10,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "path",
+                      "id": "T0c9ES",
+                      "x": 0,
+                      "y": 0,
+                      "name": "Mast",
+                      "geometry": "M34 250v-100m8 100v-100m-8 100l8-10m0 0l-8-10m0 0l8-10m0 0l-8-10m0 0l8-10m0 0l-8-10m0 0l8-10m0 0l-8-10m0 0l8-10m0 0l-8-10m8 2h8",
+                      "viewBox": [
+                        0,
+                        0,
+                        318,
+                        290
+                      ],
+                      "width": 318,
+                      "height": 290,
+                      "stroke": "$navy",
+                      "strokeWidth": 1
+                    },
+                    {
+                      "type": "ellipse",
+                      "id": "G4TlF",
+                      "x": 50,
+                      "y": 149,
+                      "name": "Sensor",
+                      "fill": "#FFFFFF",
+                      "width": 5,
+                      "height": 5,
+                      "stroke": "$navy",
+                      "strokeWidth": 1
+                    },
+                    {
+                      "type": "path",
+                      "id": "xQN15",
+                      "x": 0,
+                      "y": 0,
+                      "name": "Profile measured",
+                      "geometry": "M116 246l2.7-2 2-2 1.7-2 1.4-2 1.3-2 1.1-2 1-2 0.9-2 0.9-2 0.7-2 0.8-2 0.7-2 0.6-2 0.7-2 0.5-2 0.6-2 0.6-2 0.5-2 0.5-2 0.4-2 0.5-2 0.5-2 0.4-2 0.4-2 0.4-2 0.4-2 0.4-2 0.3-2 0.4-2 0.4-2 0.3-2 0.3-2 0.4-2 0.3-2 0.3-2 0.3-2 0.3-2 0.3-2 0.3-2 0.3-2 0.3-2 0.2-2 0.3-2 0.3-2 0.2-2 0.3-2 0.2-2 0.3-2",
+                      "viewBox": [
+                        0,
+                        0,
+                        318,
+                        290
+                      ],
+                      "width": 318,
+                      "height": 290,
+                      "stroke": "$blue",
+                      "strokeWidth": 1.5
+                    },
+                    {
+                      "type": "path",
+                      "id": "IYRE2",
+                      "x": 0,
+                      "y": 0,
+                      "name": "Profile extrapolated",
+                      "geometry": "M144.9 150l0.2-2 0.2-2 0.3-2 0.2-2 0.2-2 0.3-2 0.2-2 0.2-2 0.2-2 0.2-2 0.2-2 0.2-2 0.2-2 0.2-2 0.2-2 0.2-2 0.2-2 0.2-2 0.2-2 0.2-2 0.2-2 0.2-2 0.1-2 0.2-2 0.2-2 0.2-2 0.1-2 0.2-2 0.2-2 0.2-2 0.1-2 0.2-2 0.2-2 0.1-2 0.2-2 0.1-2 0.2-2 0.1-2 0.2-2 0.2-2 0.1-2 0.2-2 0.1-2 0.1-2 0.2-2 0.1-2 0.2-2 0.1-2 0.2-2 0.1-2 0.1-2 0.2-2 0.1-2 0.2-2",
+                      "viewBox": [
+                        0,
+                        0,
+                        318,
+                        290
+                      ],
+                      "width": 318,
+                      "height": 290,
+                      "stroke": "$blue",
+                      "strokeWidth": 1.5,
+                      "strokeDash": [
+                        4,
+                        3
                       ]
                     },
                     {
-                      "type": "rectangle",
-                      "cornerRadius": [
+                      "type": "path",
+                      "id": "ittip",
+                      "x": 0,
+                      "y": 0,
+                      "name": "Hub ref",
+                      "geometry": "M155.09617 110h90.90383",
+                      "viewBox": [
                         0,
-                        2,
-                        2,
-                        0
+                        0,
+                        318,
+                        290
                       ],
-                      "id": "Yq8hy",
-                      "name": "Bar",
-                      "fill": "$blue",
-                      "width": 250,
-                      "height": 10
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "X0SlCb",
-                  "name": "Row 100 m",
-                  "width": "fill_container",
-                  "layout": "vertical",
-                  "gap": 6,
-                  "children": [
-                    {
-                      "type": "frame",
-                      "id": "ES5f2",
-                      "name": "Top",
-                      "width": "fill_container",
-                      "justifyContent": "space_between",
-                      "children": [
-                        {
-                          "type": "text",
-                          "id": "QeRf5",
-                          "name": "L",
-                          "fill": "$muted",
-                          "content": "100 m · gemessen",
-                          "fontFamily": "$f-mono",
-                          "fontSize": 12,
-                          "fontWeight": "normal"
-                        },
-                        {
-                          "type": "text",
-                          "id": "DoipB",
-                          "name": "V",
-                          "fill": "$navy",
-                          "content": "5,53 m/s",
-                          "fontFamily": "$f-head",
-                          "fontSize": 16,
-                          "fontWeight": "500"
-                        }
+                      "width": 318,
+                      "height": 290,
+                      "stroke": "#D8AD59",
+                      "strokeWidth": 1,
+                      "strokeDash": [
+                        2,
+                        3
                       ]
                     },
                     {
-                      "type": "rectangle",
-                      "cornerRadius": [
+                      "type": "path",
+                      "id": "Q27riE",
+                      "x": 0,
+                      "y": 0,
+                      "name": "Ground",
+                      "geometry": "M26 250h292",
+                      "viewBox": [
                         0,
-                        2,
-                        2,
-                        0
+                        0,
+                        318,
+                        290
                       ],
-                      "id": "WUHo6",
-                      "name": "Bar",
-                      "fill": "#8FB0DF",
-                      "width": 233,
-                      "height": 10
+                      "width": 318,
+                      "height": 290,
+                      "stroke": "$navy",
+                      "strokeWidth": 1
+                    },
+                    {
+                      "type": "ellipse",
+                      "id": "y04ae0",
+                      "x": 141.8597,
+                      "y": 147,
+                      "name": "Point 100",
+                      "fill": "$navy",
+                      "width": 6,
+                      "height": 6
+                    },
+                    {
+                      "type": "ellipse",
+                      "id": "vmf5w",
+                      "x": 144.09616658351496,
+                      "y": 105,
+                      "name": "Point 140",
+                      "fill": "$gold",
+                      "width": 10,
+                      "height": 10,
+                      "stroke": "#FFFFFF",
+                      "strokeWidth": 1.5
+                    },
+                    {
+                      "type": "text",
+                      "id": "NC6Cd",
+                      "x": 82.8597,
+                      "y": 144,
+                      "name": "L100",
+                      "fill": "$navy",
+                      "textGrowth": "fixed-width",
+                      "width": 54,
+                      "content": "5,53 m/s",
+                      "textAlign": "right",
+                      "fontFamily": "$f-mono",
+                      "fontSize": 10,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "U9nCw",
+                      "x": 85.09616658351496,
+                      "y": 104,
+                      "name": "L140",
+                      "fill": "$navy",
+                      "textGrowth": "fixed-width",
+                      "width": 54,
+                      "content": "5,92 m/s",
+                      "textAlign": "right",
+                      "fontFamily": "$f-mono",
+                      "fontSize": 10,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "id": "PmtcF",
+                      "type": "ref",
+                      "ref": "vmZ96",
+                      "name": "Turbine",
+                      "x": 182,
+                      "y": 42,
+                      "width": 136,
+                      "height": 208,
+                      "descendants": {
+                        "b3ePh": {
+                          "width": 136,
+                          "height": 136
+                        },
+                        "lpL5I": {
+                          "width": 136,
+                          "height": 208,
+                          "strokeWidth": 1
+                        },
+                        "XJ8eK": {
+                          "x": 63,
+                          "y": 65,
+                          "width": 12,
+                          "height": 6,
+                          "strokeWidth": 1
+                        },
+                        "vPIql": {
+                          "x": 65,
+                          "y": 65,
+                          "width": 6,
+                          "height": 6,
+                          "strokeWidth": 1
+                        }
+                      }
+                    },
+                    {
+                      "type": "text",
+                      "id": "B1J1zj",
+                      "x": 22,
+                      "y": 260,
+                      "name": "Mast name",
+                      "fill": "$subtle",
+                      "content": "Mast · 100 m",
+                      "fontFamily": "$f-mono",
+                      "fontSize": 10,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "TiRm6",
+                      "x": 198,
+                      "y": 260,
+                      "name": "Turbine name",
+                      "fill": "$subtle",
+                      "content": "Anlage · Nabe 140 m",
+                      "fontFamily": "$f-mono",
+                      "fontSize": 10,
+                      "fontWeight": "normal"
                     }
                   ]
                 },
@@ -23442,6 +24231,31 @@
                   "ref": "knI3q",
                   "name": "LinkCard",
                   "height": 232
+                },
+                {
+                  "type": "frame",
+                  "id": "ZphxG",
+                  "name": "Turbine Spec",
+                  "layout": "vertical",
+                  "gap": 12,
+                  "children": [
+                    {
+                      "id": "z8FgRF",
+                      "type": "ref",
+                      "ref": "vmZ96",
+                      "name": "Turbine"
+                    },
+                    {
+                      "type": "text",
+                      "id": "V4Jtwo",
+                      "name": "Spec",
+                      "fill": "$subtle",
+                      "content": "Turbine · 1 px = 0,5 m · Rotor Ø 136 m, Nabe 140 m",
+                      "fontFamily": "$f-mono",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    }
+                  ]
                 }
               ]
             },
@@ -23458,6 +24272,78 @@
               "cornerRadius": 8
             }
           ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "vmZ96",
+      "x": 2900,
+      "y": 0,
+      "name": "Turbine",
+      "reusable": true,
+      "width": 272,
+      "height": 416,
+      "layout": "none",
+      "children": [
+        {
+          "type": "ellipse",
+          "id": "b3ePh",
+          "x": 0,
+          "y": 0,
+          "name": "Rotor",
+          "width": 272,
+          "height": 272,
+          "stroke": "#C3CCDA",
+          "strokeWidth": 1,
+          "strokeDash": [
+            4,
+            4
+          ]
+        },
+        {
+          "type": "path",
+          "id": "lpL5I",
+          "x": 0,
+          "y": 0,
+          "name": "Lines",
+          "geometry": "M134 142l-3 274m7-274l3 274m-8-280l3-132 3 132m-4.5 2.6l115.8 63.4-112.8-68.6m0 5.2l-115.8 63.4 112.8-68.6",
+          "viewBox": [
+            0,
+            0,
+            272,
+            416
+          ],
+          "width": 272,
+          "height": 416,
+          "stroke": "#12243E",
+          "strokeWidth": 1.25,
+          "strokeLinejoin": "round"
+        },
+        {
+          "type": "rectangle",
+          "cornerRadius": 2,
+          "id": "XJ8eK",
+          "x": 128,
+          "y": 131,
+          "name": "Nacelle",
+          "fill": "#FFFFFF",
+          "width": 24,
+          "height": 10,
+          "stroke": "#12243E",
+          "strokeWidth": 1.25
+        },
+        {
+          "type": "ellipse",
+          "id": "vPIql",
+          "x": 131,
+          "y": 131,
+          "name": "Hub",
+          "fill": "$gold",
+          "width": 10,
+          "height": 10,
+          "stroke": "#FFFFFF",
+          "strokeWidth": 1.5
         }
       ]
     }
