@@ -1,0 +1,175 @@
+.panel {
+  padding: 40px 40px 32px;
+}
+.axisUnit {
+  font-family: var(--font-mono-stack);
+  font-size: 12px;
+  letter-spacing: 0.4px;
+  color: var(--subtle);
+  margin-bottom: 8px;
+}
+.plot {
+  display: flex;
+  gap: 16px;
+  height: 320px;
+  border-bottom: 1px solid var(--navy);
+}
+.col {
+  position: relative;
+  flex: 1 1 0;
+}
+.bar {
+  position: absolute;
+  left: 50%;
+  width: 56px;
+  max-width: 80%;
+  transform: translateX(-50%);
+}
+.measured,
+.total {
+  background: var(--blue);
+  border-radius: 3px 3px 0 0;
+}
+.gap {
+  background: var(--blue-mid);
+}
+.loss,
+.uncertainty {
+  background: var(--loss);
+}
+.net {
+  background: var(--gold);
+  border-radius: 3px 3px 0 0;
+}
+.p90 {
+  background: var(--navy);
+  border-radius: 3px 3px 0 0;
+}
+.value {
+  position: absolute;
+  left: 0;
+  right: 0;
+  margin-bottom: 8px;
+  text-align: center;
+  font-family: var(--font-mono-stack);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--subtle);
+  font-variant-numeric: tabular-nums;
+}
+.valueStrong {
+  color: var(--navy);
+  font-weight: 600;
+}
+.labels {
+  display: flex;
+  gap: 16px;
+  padding-top: 14px;
+}
+.label {
+  flex: 1 1 0;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.labelStrong {
+  color: var(--navy);
+  font-weight: 600;
+}
+.note {
+  display: block;
+  margin-top: 28px;
+  font-family: var(--font-mono-stack);
+  font-size: 12px;
+  letter-spacing: 0.4px;
+  line-height: 1.5;
+  color: var(--subtle);
+}
+.noteMobile {
+  display: none;
+}
+
+.mobile {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rowTop {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.rowValue {
+  font-family: var(--font-mono-stack);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.track {
+  position: relative;
+  display: block;
+  height: 10px;
+}
+.offset {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: #e6eaf1;
+}
+.hbar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 0 2px 2px 0;
+}
+.h_measured,
+.h_total {
+  background: var(--blue);
+}
+.h_gap {
+  background: #6e97d6;
+}
+.h_loss,
+.h_uncertainty {
+  background: var(--loss-dark);
+}
+.h_net {
+  background: var(--gold);
+}
+.h_p90 {
+  background: var(--navy);
+}
+
+@media (max-width: 1080px) {
+  .plot,
+  .labels {
+    gap: 8px;
+  }
+  .label {
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 760px) {
+  .panel {
+    padding: 20px;
+  }
+  .note {
+    margin-top: 14px;
+    font-size: 11px;
+  }
+  .noteDesktop {
+    display: none;
+  }
+  .noteMobile {
+    display: block;
+  }
+}

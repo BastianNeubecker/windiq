@@ -1,0 +1,375 @@
+.mono {
+  font-family: var(--font-mono-stack);
+  font-variant-numeric: tabular-nums;
+}
+.subtle {
+  color: var(--subtle);
+}
+.short {
+  display: none;
+}
+
+/* status strip */
+.strip {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 24px;
+  border-left: 1px solid var(--border);
+}
+.stat:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+.stat:last-child {
+  padding-right: 0;
+}
+.stat dt {
+  font-family: var(--font-mono-stack);
+  font-size: 12px;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--subtle);
+}
+.statValue {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-head-stack);
+  font-weight: 500;
+  font-size: 22px;
+  line-height: 28px;
+}
+.statNote {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--neutral-dot);
+}
+.dot_ok {
+  background: var(--ok);
+}
+.dot_amber {
+  background: var(--amber);
+}
+.dot_red {
+  background: var(--red);
+}
+
+/* runs */
+.split {
+  display: flex;
+  gap: 48px;
+  align-items: flex-start;
+}
+.runsCol {
+  flex: 1 1 672px;
+  min-width: 0;
+}
+.availCol {
+  flex: 0 1 400px;
+  min-width: 0;
+}
+.h2 {
+  font-family: var(--font-head-stack);
+  font-weight: 500;
+  font-size: 36px;
+  line-height: 1.25;
+  letter-spacing: -0.6px;
+  margin-bottom: 20px;
+}
+.runs {
+  width: 100%;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: hidden;
+}
+.runs th,
+.runs td {
+  padding: 14px 12px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  font-weight: 400;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.runs th:first-child,
+.runs td:first-child {
+  padding-left: 24px;
+}
+.runs th:last-child,
+.runs td:last-child {
+  padding-right: 24px;
+}
+.runs tbody tr:last-child th,
+.runs tbody tr:last-child td {
+  border-bottom: 0;
+}
+.runs thead th {
+  font-family: var(--font-mono-stack);
+  font-size: 12px;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--subtle);
+}
+.runs .mono {
+  font-size: 13px;
+}
+.num {
+  text-align: right !important;
+}
+.rowNew {
+  background: var(--blue-soft);
+}
+.fail {
+  color: var(--red);
+}
+.calcNew {
+  color: var(--blue);
+  font-weight: 600;
+}
+.runList {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0 16px;
+}
+.runList li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+.runList li:last-child {
+  border-bottom: 0;
+}
+.runList .mono {
+  font-size: 12px;
+}
+.runKind {
+  margin-top: 4px;
+  font-size: 14px;
+}
+.runRight {
+  text-align: right;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* availability */
+.avail {
+  padding: 32px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 24px;
+}
+.availList {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.availTop {
+  display: flex;
+  justify-content: space-between;
+  font-size: 15px;
+  margin-bottom: 10px;
+}
+.availTop .mono {
+  font-size: 14px;
+  font-weight: 600;
+}
+.availTrack {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--track);
+}
+.availFill {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--blue);
+}
+.availPartial {
+  background: var(--blue-mid);
+}
+.availNote {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 20px;
+  border-radius: 8px;
+  background: var(--navy);
+  color: var(--card);
+  font-size: 15px;
+  font-weight: 500;
+  text-decoration: none;
+}
+.button:hover {
+  background: #1f3a60;
+}
+
+/* incident */
+.incident {
+  display: flex;
+  gap: 64px;
+  padding: 40px;
+}
+.incSummary {
+  flex: 0 0 320px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+.incDate {
+  font-family: var(--font-mono-stack);
+  font-size: 12px;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--blue);
+}
+.incTitle {
+  font-family: var(--font-head-stack);
+  font-weight: 500;
+  font-size: 24px;
+  line-height: 1.25;
+}
+.tag {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--blue-soft);
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 500;
+}
+.tagRed {
+  background: var(--red-soft);
+  color: var(--red);
+}
+.timeline {
+  flex: 1;
+  min-width: 0;
+}
+.timeline li {
+  display: flex;
+  gap: 24px;
+  padding: 20px 0;
+  border-bottom: 1px solid var(--border);
+}
+.timeline li:first-child {
+  padding-top: 0;
+}
+.timeline li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.incTime {
+  flex: 0 0 112px;
+  font-family: var(--font-mono-stack);
+  font-size: 13px;
+  line-height: 19px;
+}
+.incHead {
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.incBody {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+@media (max-width: 1080px) {
+  .split {
+    flex-direction: column;
+  }
+  .runsCol,
+  .availCol {
+    flex: none;
+    width: 100%;
+  }
+  .incident {
+    flex-direction: column;
+    gap: 24px;
+  }
+  .incSummary {
+    flex: none;
+  }
+}
+@media (max-width: 760px) {
+  .strip {
+    grid-template-columns: 1fr 1fr;
+  }
+  .stat,
+  .stat:first-child,
+  .stat:last-child {
+    padding: 16px 0 16px 16px;
+  }
+  .stat:nth-child(odd) {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .stat:nth-child(n + 3) {
+    border-top: 1px solid var(--border);
+  }
+  .statValue {
+    font-size: 18px;
+  }
+  .long {
+    display: none;
+  }
+  .short {
+    display: inline;
+  }
+  .h2 {
+    font-size: 28px;
+    letter-spacing: -0.5px;
+  }
+  .avail {
+    padding: 20px 16px;
+  }
+  .button {
+    align-self: stretch;
+    justify-content: center;
+  }
+  .incident {
+    padding: 20px 16px;
+  }
+  .timeline {
+    border-top: 1px solid var(--border);
+    padding-top: 20px;
+  }
+  .timeline li {
+    flex-direction: column;
+    gap: 6px;
+  }
+  .incTime {
+    flex: none;
+  }
+}

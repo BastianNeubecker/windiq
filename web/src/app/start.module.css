@@ -1,0 +1,18 @@
+.eyebrow {
+  font-family: var(--font-mono-stack);
+  font-weight: 400;
+  font-size: 12px;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--subtle);
+  margin-bottom: 24px;
+}
+.empty {
+  min-height: 80px;
+  background: var(--card);
+}
+@media (max-width: 640px) {
+  .eyebrow {
+    margin-bottom: 20px;
+  }
+}

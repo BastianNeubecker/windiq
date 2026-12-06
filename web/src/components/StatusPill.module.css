@@ -1,0 +1,44 @@
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
+  font-family: var(--font-mono-stack);
+  font-size: 12px;
+  letter-spacing: 0.4px;
+  line-height: 16px;
+  color: var(--navy);
+  white-space: nowrap;
+  max-width: 100%;
+}
+.pill > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--neutral-dot);
+}
+.ok .dot {
+  background: var(--ok);
+}
+.amber {
+  background: var(--amber-soft);
+  border-color: var(--amber-line);
+}
+.amber .dot {
+  background: var(--amber);
+}
+.red {
+  background: var(--red-soft);
+  border-color: var(--red-line);
+}
+.red .dot {
+  background: var(--red);
+}

@@ -1,0 +1,21 @@
+.skip {
+  position: absolute;
+  left: 16px;
+  top: -48px;
+  z-index: 10;
+  padding: 8px 14px;
+  background: var(--navy);
+  color: var(--card);
+  border-radius: 8px;
+  text-decoration: none;
+}
+.skip:focus {
+  top: 12px;
+}
+.main {
+  display: block;
+  background: var(--bg);
+}
+.main:focus {
+  outline: none;
+}

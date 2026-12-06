@@ -1,0 +1,116 @@
+.rule {
+  display: flex;
+  flex-direction: column;
+}
+.step {
+  display: flex;
+  gap: 16px;
+  padding: 16px 0 20px;
+  border-top: 1px solid var(--border);
+}
+.num {
+  font-family: var(--font-mono-stack);
+  font-size: 13px;
+  letter-spacing: 0.4px;
+  color: var(--blue);
+  line-height: 1.55;
+}
+.stepText {
+  font-size: 16px;
+  line-height: 1.55;
+}
+
+.table {
+  width: 100%;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: hidden;
+}
+.table th,
+.table td {
+  padding: 18px 24px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: middle;
+}
+.table tr:last-child th,
+.table tr:last-child td {
+  border-bottom: 0;
+}
+.table thead th {
+  padding: 18px 24px;
+  font-family: var(--font-mono-stack);
+  font-weight: 400;
+  font-size: 12px;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--subtle);
+}
+.table tbody th {
+  font-weight: 400;
+  width: 60%;
+}
+.numCol {
+  text-align: right !important;
+  font-family: var(--font-mono-stack);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.used {
+  background: var(--blue-soft);
+}
+.used .numCol,
+.used .v {
+  font-weight: 600;
+}
+.name {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.desc {
+  display: block;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.missing {
+  color: var(--muted);
+}
+
+.cards {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.cards li {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+}
+.cards li:last-child {
+  border-bottom: 0;
+}
+.cards .desc {
+  margin: 8px 0 10px;
+}
+.pair {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.k {
+  font-family: var(--font-mono-stack);
+  font-size: 11px;
+  letter-spacing: 0.4px;
+  color: var(--subtle);
+}
+.v {
+  font-family: var(--font-mono-stack);
+  font-size: 15px;
+  margin-right: 16px;
+}

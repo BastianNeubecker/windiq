@@ -1,0 +1,68 @@
+.banner {
+  padding: 20px var(--gutter);
+  border-bottom: 1px solid;
+}
+.amber {
+  background: var(--amber-soft);
+  border-color: var(--amber-line);
+}
+.red {
+  background: var(--red-soft);
+  border-color: var(--red-line);
+}
+.inner {
+  max-width: var(--content);
+  margin: 0 auto;
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+}
+.icon {
+  flex: none;
+}
+.amber .icon {
+  color: var(--amber);
+}
+.red .icon {
+  color: var(--red);
+}
+.text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 952px;
+}
+.title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--navy);
+}
+.body {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.link {
+  flex: none;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--blue);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.link:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 760px) {
+  .inner {
+    flex-wrap: wrap;
+  }
+  .text {
+    flex-basis: calc(100% - 40px);
+  }
+  .link {
+    margin-left: 36px;
+  }
+}

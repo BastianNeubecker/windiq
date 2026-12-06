@@ -1,0 +1,177 @@
+.panel {
+  padding: 40px 40px 32px;
+}
+.unit {
+  font-family: var(--font-mono-stack);
+  font-size: 12px;
+  letter-spacing: 0.4px;
+  color: var(--subtle);
+  margin-bottom: 8px;
+}
+.plot {
+  display: flex;
+  gap: 20px;
+  height: 300px;
+  border-bottom: 1px solid var(--navy);
+}
+.col {
+  flex: 1 1 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.stack {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 48px;
+  max-width: 100%;
+}
+.measured {
+  flex-basis: 0;
+  background: var(--blue);
+}
+.filled {
+  flex-basis: 0;
+  background: var(--blue-light);
+  border-radius: 3px 3px 0 0;
+}
+.partial .measured,
+.partial .filled {
+  background: var(--blue-tint);
+}
+.partial .stack,
+.partial .mstack {
+  outline: 1px dashed var(--blue);
+  outline-offset: -1px;
+}
+.value {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding-bottom: 8px;
+  font-family: var(--font-mono-stack);
+  font-size: 12px;
+  color: var(--navy);
+  white-space: nowrap;
+}
+.partial .value {
+  color: var(--subtle);
+}
+.labels {
+  display: flex;
+  gap: 20px;
+  padding-top: 12px;
+}
+.labels span {
+  flex: 1 1 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--navy);
+  white-space: nowrap;
+}
+.labels .labelMuted {
+  color: var(--subtle);
+}
+.legend {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px 32px;
+  padding-top: 28px;
+}
+.keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+}
+.keys li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.swatch {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+}
+.swatchPartial {
+  background: var(--blue-tint);
+  border: 1px dashed var(--blue);
+}
+.hint {
+  font-family: var(--font-mono-stack);
+  font-size: 12px;
+  letter-spacing: 0.4px;
+  color: var(--subtle);
+}
+.short {
+  display: none;
+}
+
+.mrows {
+  display: flex;
+  flex-direction: column;
+}
+.mrow {
+  display: grid;
+  grid-template-columns: 52px 1fr 48px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.mlabel,
+.mvalue {
+  font-family: var(--font-mono-stack);
+  font-size: 12px;
+  color: var(--navy);
+  white-space: nowrap;
+}
+.partial .mlabel,
+.partial .mvalue {
+  color: var(--subtle);
+}
+.mvalue {
+  text-align: right;
+}
+.mtrack {
+  display: block;
+}
+.mstack {
+  display: flex;
+  height: 8px;
+}
+
+@media (max-width: 1080px) {
+  .plot,
+  .labels {
+    gap: 8px;
+  }
+  .labels span {
+    font-size: 12px;
+  }
+}
+@media (max-width: 760px) {
+  .panel {
+    padding: 8px 16px 16px;
+  }
+  .legend {
+    padding-top: 16px;
+  }
+  .keys {
+    flex-direction: column;
+    gap: 8px;
+  }
+  .long {
+    display: none;
+  }
+  .short {
+    display: inline;
+  }
+}

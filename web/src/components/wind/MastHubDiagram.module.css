@@ -1,0 +1,147 @@
+.panel {
+  padding: 0;
+  overflow: hidden;
+}
+.svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.grid {
+  stroke: var(--grid);
+  stroke-width: 1;
+}
+.axis {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+.ground {
+  stroke: var(--navy);
+  stroke-width: 1;
+}
+.tick,
+.ctick {
+  font-family: var(--font-mono-stack);
+  font-size: 11px;
+  fill: var(--subtle);
+}
+.ctick {
+  font-size: 9px;
+}
+.mid {
+  text-anchor: middle;
+}
+.end {
+  text-anchor: end;
+}
+.guys {
+  stroke: var(--loss);
+  stroke-width: 1;
+  fill: none;
+}
+.mast {
+  stroke: var(--navy);
+  stroke-width: 1.2;
+  fill: none;
+}
+.sensor {
+  fill: var(--card);
+  stroke: var(--navy);
+  stroke-width: 1.2;
+}
+.profile {
+  stroke: var(--blue);
+  stroke-width: 1.6;
+  fill: none;
+}
+.dashed {
+  stroke-dasharray: 4 4;
+}
+.hubRef {
+  stroke: var(--gold);
+  stroke-width: 1.4;
+  stroke-dasharray: 3 3;
+}
+.rotor {
+  fill: none;
+  stroke: var(--loss);
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+}
+.tower {
+  fill: var(--card);
+  stroke: var(--navy);
+  stroke-width: 1.2;
+}
+.blade {
+  fill: var(--card);
+  stroke: var(--navy);
+  stroke-width: 1.1;
+  stroke-linejoin: round;
+}
+.nacelle {
+  fill: var(--card);
+  stroke: var(--navy);
+  stroke-width: 1.2;
+}
+.hub {
+  fill: var(--gold);
+  stroke: var(--card);
+  stroke-width: 1.5;
+}
+.pointMeasured {
+  fill: var(--navy);
+}
+.pointHub {
+  fill: var(--gold);
+  stroke: var(--card);
+  stroke-width: 2;
+}
+.eyebrow {
+  font-family: var(--font-mono-stack);
+  font-size: 11px;
+  letter-spacing: 0.3px;
+  fill: var(--subtle);
+}
+.strong {
+  fill: var(--navy);
+}
+.value {
+  font-family: var(--font-head-stack);
+  font-weight: 500;
+  font-size: 24px;
+  letter-spacing: -0.4px;
+  fill: var(--navy);
+}
+.cvalue {
+  font-family: var(--font-mono-stack);
+  font-size: 10px;
+  fill: var(--navy);
+}
+.small {
+  font-family: var(--font-body-stack);
+  font-size: 12px;
+  fill: var(--muted);
+}
+.name {
+  font-family: var(--font-body-stack);
+  font-weight: 600;
+  font-size: 13px;
+  fill: var(--navy);
+}
+
+.compactPanel {
+  padding: 20px;
+}
+.formula {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  font-family: var(--font-mono-stack);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--navy);
+}
+.formulaValue {
+  color: var(--blue);
+}
