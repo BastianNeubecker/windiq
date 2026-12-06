@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from pydantic import BaseModel, ValidationError
+
 from windiq.sources import (
     MasterData,
     MeasurementPage,
@@ -17,6 +19,7 @@ from windiq.sources import (
     RawTurbine,
     RejectedRow,
     RequestStats,
+    SourceProtocolError,
     SourceUnavailableError,
 )
 
@@ -118,23 +121,32 @@ class FakeSource:
     stats: RequestStats = field(default_factory=RequestStats)
     after_page: Callable[[int, FakeSource], None] | None = None
 
-    def fetch_mast(self) -> RawMast:
+    def _master[M: BaseModel](self, model: type[M], payload: dict[str, Any]) -> M:
+        # Like WindIQApiClient: a payload the model rejects is a protocol error.
         self.stats.requests += 1
-        return RawMast.model_validate(copy.deepcopy(self.mast))
+        try:
+            return model.model_validate(copy.deepcopy(payload))
+        except ValidationError as exc:
+            raise SourceProtocolError(f"unexpected payload shape: {exc.error_count()}") from None
+
+    def fetch_mast(self) -> RawMast:
+        return self._master(RawMast, self.mast)
 
     def fetch_turbine(self) -> RawTurbine:
-        self.stats.requests += 1
-        return RawTurbine.model_validate(copy.deepcopy(self.turbine))
+        return self._master(RawTurbine, self.turbine)
 
     def fetch_site(self) -> RawSite:
-        self.stats.requests += 1
-        return RawSite.model_validate(copy.deepcopy(self.site))
+        return self._master(RawSite, self.site)
 
     def fetch_master_data(self) -> MasterData:
         return MasterData(self.fetch_mast(), self.fetch_turbine(), self.fetch_site())
 
+    def _parse(self) -> MeasurementPage:
+        """All rows through the real page parser: invalid rows land in ``rejected``."""
+        return MeasurementPage.from_payload({"data": copy.deepcopy(self.measurements)})
+
     def _visible(self, updated_since: datetime | None) -> list[RawMeasurement]:
-        parsed = [RawMeasurement.model_validate(copy.deepcopy(r)) for r in self.measurements]
+        parsed = self._parse().data
         if updated_since is not None:
             parsed = [
                 r
@@ -162,6 +174,8 @@ class FakeSource:
                 RejectedRow(i, "timestamp: invalid", {"timestamp": "garbage"})
                 for i in range(self.rejected_per_page)
             ]
+            if number == 1:
+                rejected += self._parse().rejected
             self.stats.requests += 1
             yield MeasurementPage(
                 data=chunk, next_cursor=str(number) if more else None, rejected=rejected

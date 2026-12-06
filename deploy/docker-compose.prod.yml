@@ -54,7 +54,7 @@ x-backend: &backend
 
 services:
   postgres:
-    image: postgres:17-alpine
+    image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-windiq}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
@@ -88,7 +88,9 @@ services:
 
   api:
     <<: *backend
-    command: ["uvicorn", "windiq.api.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
+    # Same flags as the image CMD: at most 64 concurrent connections/tasks (503 beyond that)
+    # protect the 10-connection DB pool and the 256 MB limit; per-IP rate limits live in the app.
+    command: ["uvicorn", "windiq.api.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--limit-concurrency", "256", "--timeout-keep-alive", "5"]
     environment:
       <<: *release-env  # a service-level `environment` replaces the one from x-backend
       # Trust X-Forwarded-For only from Caddy's fixed address on windiq_edge (no host port; the

@@ -89,3 +89,12 @@ def test_page_from_payload_keeps_good_rows() -> None:
     assert len(result.rejected) == 1
     assert result.rejected[0].reason.startswith("version")
     assert result.next_cursor is None
+
+
+@pytest.mark.parametrize("value", ["0001-01-01T00:00+01:00", "9999-12-31T23:00-02:00"])
+def test_timestamps_outside_the_utc_range_are_invalid(value: str) -> None:
+    """They parse, but cannot be converted to UTC (OverflowError) and must not crash."""
+    assert parse_iso_timestamp(value) is None
+    with pytest.raises(ValidationError, match="timestamp is not ISO 8601"):
+        RawMeasurement.model_validate(make(timestamp=value))
+    assert RawMeasurement.model_validate(make(updated_at=value)).updated_at_parsed is None
