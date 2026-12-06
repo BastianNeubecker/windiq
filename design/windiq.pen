@@ -1050,7 +1050,7 @@
                                       "id": "WmSpc",
                                       "name": "t",
                                       "fill": "$amberInk",
-                                      "content": "24 h: 276 Läufe, 0 fehlgeschlagen, 29 Neuversuche, 1.279 API-Anfragen, davon 2,3 % fehlerhaft.",
+                                      "content": "P50",
                                       "fontFamily": "$fMono",
                                       "fontSize": 13,
                                       "fontWeight": "600",
@@ -1266,6 +1266,7 @@
                           "id": "WHVAj",
                           "name": "Abdeckung",
                           "width": "fill_container",
+                          "height": "fill_container",
                           "stroke": "$ink",
                           "strokeWidth": {
                             "right": 1
@@ -45275,6 +45276,7 @@
                           "id": "bK8Tm",
                           "name": "Abdeckung",
                           "width": "fill_container",
+                          "height": "fill_container",
                           "stroke": "$ink",
                           "strokeWidth": {
                             "right": 1
