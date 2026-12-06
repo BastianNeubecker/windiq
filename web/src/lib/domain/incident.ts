@@ -3,10 +3,9 @@ import { DOCUMENTED_INCIDENT } from "@/content/incident";
 import { fmtDate, fmtNumber, fmtSpan, fmtTime, tpl } from "@/lib/format";
 import type { Run } from "@/lib/api/schemas";
 
+/** Same rule as the backend's consecutive-failure count (api/health.py): `partial` is a success. */
 export function runFailed(run: Run): boolean {
-  const s = run.status.toLowerCase();
-  if (s === "running" || s === "started") return false;
-  return !(s === "ok" || s === "success" || s === "succeeded") || run.calculation_status === "failed";
+  return run.status.toLowerCase() === "failed" || run.calculation_status === "failed";
 }
 
 function isRunning(run: Run): boolean {
@@ -24,7 +23,8 @@ export interface FailureStreak {
 }
 
 /**
- * The most recent streak of at least `min` consecutive failed runs. `runs` arrive newest first,
+ * The most recent streak of at least `min` consecutive failed runs (the backend's
+ * `consecutive_failures_degraded` threshold). `runs` arrive newest first,
  * as /api/v1/runs returns them; running runs are skipped.
  */
 export function latestFailureStreak(runs: Run[], min = 3): FailureStreak | null {
@@ -61,8 +61,8 @@ export interface IncidentView {
 const hoursText = (n: number) => (n === 1 ? "1 neue Stunde" : `${fmtNumber(n)} neue Stunden`);
 
 /** The latest incident: derived from the loaded runs if they contain one, else the documented one. */
-export function incidentView(runs: Run[] | null, loaded: number, now: number): IncidentView {
-  const streak = runs ? latestFailureStreak(runs) : null;
+export function incidentView(runs: Run[] | null, loaded: number, now: number, minStreak = 3): IncidentView {
+  const streak = runs ? latestFailureStreak(runs, minStreak) : null;
   if (!streak) {
     const d = DOCUMENTED_INCIDENT;
     return {

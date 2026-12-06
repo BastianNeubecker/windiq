@@ -101,6 +101,7 @@ describe("runs and status", () => {
     expect(runOutcome({ ...base, status: "ok", calculation_status: "unchanged", retries: 0 })).toBe("unchanged");
     expect(runOutcome({ ...base, status: "ok", calculation_status: "unchanged", retries: 2 })).toBe("retried");
     expect(runOutcome({ ...base, status: "failed" })).toBe("failed");
+    expect(runOutcome({ ...base, status: "partial", calculation_status: "unchanged", retries: 0 })).toBe("unchanged");
     expect(runOutcome({ ...base, status: "running" })).toBe("running");
     expect(runOutcome({ ...base, status: "ok", calculation_status: "failed" })).toBe("calcFailed");
   });

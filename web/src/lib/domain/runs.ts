@@ -6,7 +6,8 @@ export type RunOutcome = "created" | "unchanged" | "retried" | "failed" | "runni
 export function runOutcome(run: Run): RunOutcome {
   const status = run.status.toLowerCase();
   if (status === "running" || status === "started") return "running";
-  if (status !== "ok" && status !== "success" && status !== "succeeded") return "failed";
+  // "partial" = synced, some rows rejected; the backend counts it as a success.
+  if (status !== "ok" && status !== "partial" && status !== "success" && status !== "succeeded") return "failed";
   if (run.calculation_status === "failed" || run.calculation_error) return "calcFailed";
   if (run.calculation_status === "created") return "created";
   if ((run.retries ?? 0) > 0) return "retried";

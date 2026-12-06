@@ -9,6 +9,7 @@ import { Band, PageIntro, SectionError } from "@/components/ui";
 import { de } from "@/content/de";
 import { loadCore, loadRuns, loadStatusPage, RUNS_LIMIT } from "@/lib/api/client";
 import { incidentView } from "@/lib/domain/incident";
+import { thresholds } from "@/lib/domain/state";
 import { view } from "@/lib/view";
 
 export const metadata: Metadata = { title: de.betrieb.title };
@@ -48,7 +49,7 @@ export default async function BetriebPage() {
         <h2 id="stoerung" className={s.h2}>
           {de.betrieb.incidentHeading}
         </h2>
-        <Incident inc={incidentView(runs, RUNS_LIMIT, v.now)} />
+        <Incident inc={incidentView(runs, RUNS_LIMIT, v.now, thresholds(v.st).consecutiveFailures)} />
       </Band>
     </PageShell>
   );

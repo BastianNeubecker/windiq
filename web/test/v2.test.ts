@@ -143,6 +143,7 @@ describe("last incident", () => {
   it("treats a failed calculation as a failed run", () => {
     expect(runFailed(run(1, "ok", "2026-12-04T00:00:00Z", { calculation_status: "failed" }))).toBe(true);
     expect(runFailed(run(1, "running", "2026-12-04T00:00:00Z"))).toBe(false);
+    expect(runFailed(run(1, "partial", "2026-12-04T00:00:00Z"))).toBe(false);
   });
 
   it("finds the latest streak of at least three failures and its recovery", () => {
@@ -151,6 +152,9 @@ describe("last incident", () => {
     expect(s.first.id).toBe(7);
     expect(s.recovery?.id).toBe(10);
     expect(latestFailureStreak(runs.slice(0, 1).concat(runs.slice(4)))).toBeNull();
+    expect(latestFailureStreak(runs, 4)).toBeNull();
+    const partial = runs.map((r) => (r.status === "failed" ? { ...r, status: "partial" } : r));
+    expect(latestFailureStreak(partial)).toBeNull();
   });
 
   it("derives the view from the runs when they contain an incident", () => {
