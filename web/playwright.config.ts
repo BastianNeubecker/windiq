@@ -27,6 +27,7 @@ export default defineConfig({
         HOSTNAME: "127.0.0.1",
         API_INTERNAL_URL: `http://127.0.0.1:${FIXTURE_PORT}`,
         API_CACHE_SECONDS: "0",
+        STATUS_PAGE_JSON_URL: `http://127.0.0.1:${FIXTURE_PORT}/status-page/index.json`,
       },
       url: `http://127.0.0.1:${WEB_PORT}/health`,
       reuseExistingServer: !process.env.CI,

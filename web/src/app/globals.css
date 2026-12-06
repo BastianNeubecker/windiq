@@ -1,47 +1,50 @@
-/* Design tokens (Pencil design "WindIQ", frames TNKIV / YoAKT / vwYqT). */
+/* Design tokens (Pencil design design/windiq-v2.pen, sheet "Komponenten und Tokens"). */
 :root {
-  --paper: #eceee8;
-  --sheet: #f4f5f1;
-  --field: #e2e5de;
-  --ink: #13263a;
-  --ink2: #4a5b6b;
-  --line: #9aa6b0;
-  --grid: #dce0d8;
-  --amber: #c98a12;
-  --amber-ink: #8a5a00;
-  --amber-soft: #ebd3a0;
-  --amber-tint: rgba(201, 138, 18, 0.12);
-  --amber-wash: rgba(201, 138, 18, 0.085);
-  --rot: #b23a2e;
-  --rot-soft: #e3b7b1;
-  --blau: #3c6e91;
-  --ok: #7fb069;
-  --measured: #c9d1d6;
-  --navy-text: #e9ecE6;
-  --navy-muted: #aeb9c4;
-  --navy-line: #2e4258;
-  --method-head: #e0b45c;
-  --method-text: #c7d0d8;
+  --bg: #edf0f6;
+  --card: #ffffff;
+  --navy: #12243e;
+  --muted: #4f5f75;
+  --subtle: #5f6b7f; /* design #6B788C, darkened for WCAG AA 4.5:1 on --bg */
+  --border: #dde2ea;
+  --grid: #eef1f6;
+  --track: #e3e8f0;
+  --blue: #3367b6; /* design #356DBF, darkened for 4.5:1 on --bg and --blue-soft */
+  --blue-soft: rgba(53, 109, 191, 0.12);
+  --blue-tint: rgba(53, 109, 191, 0.2);
+  --blue-light: #a9c1e6;
+  --blue-mid: #8fb0df;
+  --cal-empty: #dce5f2;
+  --gold: #d8ad59;
+  --loss: #c3ccda;
+  --loss-dark: #9aa8bc;
+  --ok: #2f8f5b;
+  --amber: #b7791f;
+  --amber-text: #8a5a12; /* --amber as text fails AA; same hue, darker */
+  --amber-soft: #fbf4e6;
+  --amber-line: #ebd5a8;
+  --red: #c2412d;
+  --red-soft: #fcedea;
+  --red-line: #f0c4bb;
+  --neutral-dot: #9aa6b6;
 
-  /* Calendar scale: valid, red 1 / 2–3 / ≥4, blue 1 / 2–3 / ≥4 */
-  --cal-valid: #d5dade;
-  --cal-red-1: #efd0ca;
-  --cal-red-2: #dc9a90;
-  --cal-red-3: #b23a2e;
-  --cal-blue-1: #d0dee9;
-  --cal-blue-2: #a9c2d6;
-  --cal-blue-3: #7fa3c0;
+  --dark-bg: #0a1930;
+  --dark-card: #12243e;
+  --dark-border: #1f324d;
+  --dark-blue: #72a7ed;
+  --dark-text: #f6f9fc;
+  --dark-muted: #9fb0c6;
 
-  --font-head-stack: var(--font-head), "Barlow Semi Condensed", system-ui, sans-serif;
-  --font-body-stack: var(--font-body), Barlow, system-ui, sans-serif;
-  --font-mono-stack: var(--font-mono), "IBM Plex Mono", ui-monospace, monospace;
+  --font-head-stack: var(--font-head), "Space Grotesk", system-ui, sans-serif;
+  --font-body-stack: var(--font-body), Onest, system-ui, sans-serif;
+  --font-mono-stack: var(--font-mono), "JetBrains Mono", ui-monospace, monospace;
 
-  --gutter: 24px;
-  --page-max: 1440px;
+  --content: 1120px;
+  --gutter: 32px;
+  --radius: 12px;
   color-scheme: light;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 640px) {
   :root {
     --gutter: 16px;
   }
@@ -56,18 +59,17 @@
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
-  scroll-padding-top: 16px;
 }
 
 body {
   margin: 0;
-  background: var(--paper);
-  color: var(--ink);
+  background: var(--card);
+  color: var(--navy);
   font-family: var(--font-body-stack);
   font-size: 15px;
-  line-height: 1.45;
+  line-height: 1.5;
   overflow-x: hidden;
-  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
 }
 
 h1,
@@ -76,8 +78,16 @@ h3,
 p,
 figure,
 dl,
-dd {
+dd,
+ol,
+ul {
   margin: 0;
+}
+
+ol,
+ul {
+  padding: 0;
+  list-style: none;
 }
 
 a {
@@ -88,13 +98,14 @@ button {
   font: inherit;
 }
 
-:focus-visible {
-  outline: 2px solid var(--amber);
-  outline-offset: 2px;
-}
-
 table {
   border-collapse: collapse;
+}
+
+:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+  border-radius: 2px;
 }
 
 .visually-hidden {
@@ -111,6 +122,7 @@ table {
 
 .mono {
   font-family: var(--font-mono-stack);
+  font-variant-numeric: tabular-nums;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -118,6 +130,7 @@ table {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }

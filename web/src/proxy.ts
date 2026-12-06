@@ -1,11 +1,34 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+/** Old role views (`/?sicht=…`, removed in v2) and the page that now answers their question. */
+export const LEGACY_VIEWS: Record<string, string> = {
+  uebersicht: "/",
+  projektierer: "/wind",
+  gutachter: "/daten",
+  bank: "/",
+  betrieb: "/betrieb",
+};
+
+/** Target of an old `/?sicht=…` link, or null. Only the start page ever had views. */
+export function legacyTarget(pathname: string, sicht: string | null): string | null {
+  if (pathname !== "/" || sicht === null) return null;
+  return Object.hasOwn(LEGACY_VIEWS, sicht) ? LEGACY_VIEWS[sicht]! : "/";
+}
+
 /**
  * Per-request CSP nonce. Next.js reads the nonce from the request's CSP header and adds it to
  * its own inline scripts. No third-party origins are allowed; fonts are self-hosted by next/font.
  * Inline style attributes (chart geometry) are allowed via style-src-attr only.
  */
 export function proxy(request: NextRequest) {
+  const target = legacyTarget(request.nextUrl.pathname, request.nextUrl.searchParams.get("sicht"));
+  if (target !== null) {
+    const url = request.nextUrl.clone();
+    url.pathname = target;
+    url.searchParams.delete("sicht");
+    return NextResponse.redirect(url, 308);
+  }
+
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const dev = process.env.NODE_ENV === "development";
   const csp = [

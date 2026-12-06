@@ -51,7 +51,8 @@ Uhrzugriffen, damit er deterministisch testbar bleibt.
    P50 = AEP netto
    P90 = P50 · (1 − 1,282 · U)      U = 10 %   →  P90 = 0,872 · P50
    ```
-   P75 (z = 0,674) und P99 (z = 2,326) werden gleich gerechnet und in der Bankansicht gezeigt.
+   P75 (z = 0,674) und P99 (z = 2,326) werden gleich gerechnet und von der API geliefert; die
+   Oberfläche zeigt P50 und P90.
 
 Höhenexponent, Verluste und Unsicherheit kommen aus den Stammdaten der Quelle, nicht aus
 meinem Code. Sie werden mit Version gespeichert. Am 06.12.2026 um 10:00 UTC hat die Quelle
@@ -111,7 +112,7 @@ aber eine zweite Datenquelle voraus, die im Case nicht vorgesehen ist.
 ### Wirkung in Zahlen
 
 Alle drei Varianten werden bei jeder Rechnung berechnet und gespeichert, `GAP_POLICY` wählt
-nur die Hauptzahl. Die App zeigt den Vergleich in der Gutachteransicht.
+nur die Hauptzahl. Die App zeigt den Vergleich auf der Seite Daten & Lücken (`/daten`).
 
 Beim Umstellen am 04.12.2026 (Fenster bis 04.12.2026 15:00 UTC, 8585 gültige Stunden):
 
@@ -170,7 +171,7 @@ flowchart LR
 | `backend/src/windiq/calc` | lädt das Fenster aus der Datenbank, rechnet, speichert Snapshots |
 | `backend/src/windiq/api` | REST-API unter `/api/v1`, `/healthz`, `/readyz` |
 | `backend/src/windiq/worker.py` | Schleife: Sync, dann Rechnung, dann Heartbeat |
-| `web/` | Oberfläche, liest die API serverseitig, der Browser spricht die API nie direkt an ([web/README.md](web/README.md)) |
+| `web/` | Oberfläche mit vier Seiten (Ergebnis, Daten & Lücken, Wind & Methode, Betrieb), liest die API serverseitig, der Browser spricht die API nie direkt an ([web/README.md](web/README.md)) |
 
 **Idempotenter Sync.** Ein Sync ist eine Datenbanktransaktion. Schlägt etwas fehl, wird alles
 zurückgerollt und der Lauf als `failed` protokolliert; der Wasserstand bewegt sich nicht.
@@ -186,8 +187,7 @@ neuer Snapshot mit Ursache und Differenz zum Vorgänger. Die API liefert immer d
 gültigen Snapshot, auch wenn die Quelle ausfällt, und markiert ihn nach 30 Minuten ohne
 erfolgreichen Sync als veraltet.
 
-**Änderungsprotokoll.** `/api/v1/changelog` und die Betriebsansicht der App zeigen jede
-Rechnung mit Ursache. Seit dem Start gab es neben neuen Messwerten drei andere Ursachen:
+**Änderungsprotokoll.** `/api/v1/changelog` liefert jede Rechnung mit Ursache. Seit dem Start gab es neben neuen Messwerten drei andere Ursachen:
 
 | Rechnung | Zeit (UTC) | Ursache | Δ P50 |
 |---|---|---|---:|
@@ -204,7 +204,8 @@ Golden-Tests mit von Hand gerechneten Werten, einer davon für die Lückenfüllu
 ganzes Kalenderjahr. Datenbanktests laufen gegen
 echtes PostgreSQL, die API-Client-Tests gegen gemockte Antworten (503-Serien, 429 mit
 `Retry-After`, Token-Ablauf). Frontend: Vitest für Logik und Komponenten, Playwright mit axe
-gegen eine Fixture-API, die die Zustände normal, veraltet, ausgefallen und leer simuliert.
+gegen eine Fixture-API, die die Zustände normal, veraltet, Quelle gestört, Messung alt,
+Abdeckung unter 90 %, ausgefallen und leer simuliert.
 
 **CI** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) bei jedem Pull Request und
 Push auf `main`, nur für geänderte Bereiche: ruff, mypy strict, pytest mit Coverage und
@@ -249,8 +250,9 @@ erfolgreichen Sync. Kurze Störungen der Quelle fangen die Retries ab, bevor ein
 
 Alarme gehen per E-Mail. Fehler aus api und worker landen über das Sentry-Protokoll in Better
 Stack, Logs aller Container über einen eigenen Vector-Container (3 Tage Aufbewahrung). Jede
-Logzeile und jeder Fehler trägt den Git-SHA des laufenden Images. Die Betriebsansicht der App
-(`?sicht=betrieb`) zeigt die letzten Läufe mit HTTP-Fehlern und Retries.
+Logzeile und jeder Fehler trägt den Git-SHA des laufenden Images. Die Seite Betrieb der App
+(`/betrieb`) zeigt die letzten Läufe mit HTTP-Fehlern und Retries, die Verfügbarkeit laut
+Statusseite und die letzte Störung.
 
 Schwellwerte, Begründungen und Runbook: [docs/operations.md](docs/operations.md).
 

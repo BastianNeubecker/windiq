@@ -1,0 +1,35 @@
+.split {
+  display: flex;
+  gap: 80px;
+}
+.rule {
+  flex: 0 1 440px;
+}
+.variants {
+  flex: 1 1 600px;
+  min-width: 0;
+}
+.h2 {
+  font-family: var(--font-head-stack);
+  font-weight: 500;
+  font-size: 36px;
+  line-height: 1.25;
+  letter-spacing: -0.6px;
+  margin-bottom: 20px;
+}
+@media (max-width: 900px) {
+  .split {
+    flex-direction: column;
+    gap: 48px;
+  }
+  .rule,
+  .variants {
+    flex: none;
+  }
+}
+@media (max-width: 640px) {
+  .h2 {
+    font-size: 28px;
+    letter-spacing: -0.5px;
+  }
+}

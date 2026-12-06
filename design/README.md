@@ -1,6 +1,17 @@
 # Design
 
-Entwurf der Oberfläche, erstellt in [Pencil](https://pen.dev) vor der Umsetzung in `web/`.
+Entwürfe der Oberfläche, erstellt in [Pencil](https://pen.dev) vor der Umsetzung in `web/`.
+
+## v2 (aktuell)
+
+`windiq-v2.pen` ist die Vorlage der heutigen Oberfläche: ruhiger und heller, im WindIQ-Stil, aber
+ohne fremde Logos, Bilder oder Texte. Statt einer Seite mit Rollenumschalter gibt es vier
+Seiten (Ergebnis, Daten & Lücken, Wind & Methode, Betrieb) mit gemeinsamer Navigation und
+Statusanzeige. Exporte: `exports/v2-*.png`, darunter Komponenten und Tokens
+(`v2-komponenten-tokens.png`) und die Zustände veraltet, Quelle gestört, Abdeckung unter 90 %
+und Laden/leer. Abweichungen der Umsetzung vom Entwurf stehen im Pull Request „Frontend v2“.
+
+## v1
 
 - `windiq.pen`: Designdatei mit Bausteinen (Kennzahl-Feld, Abschnittskopf, Rollenumschalter, Statusanzeige, Tabellenzeile) und vier Ansichten.
 - `exports/`: Bildexporte der Ansichten und HTML-Exporte als Übergabe an das Frontend.

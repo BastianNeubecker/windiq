@@ -143,38 +143,6 @@ export const qualitySchema = calculationMeta.extend({
   ),
 });
 
-export const historySchema = z.object({
-  points: z.array(
-    z.object({
-      calculation_id: z.number().int(),
-      computed_at: isoDateTime,
-      p50_mwh: z.number(),
-      p90_mwh: z.number(),
-      gross_mwh: z.number(),
-      net_mwh: z.number(),
-      coverage: z.number(),
-    }),
-  ),
-});
-
-export const changelogSchema = z.object({
-  entries: z.array(
-    z.object({
-      calculation_id: z.number().int(),
-      computed_at: isoDateTime,
-      cause: z.string(),
-      causes: z.array(z.string()).default([]),
-      details: z.record(z.string(), z.unknown()).default({}),
-      p50_mwh: z.number(),
-      p90_mwh: z.number(),
-      delta_p50_mwh: z.number().nullable(),
-      delta_p90_mwh: z.number().nullable(),
-      previous_calculation_id: z.number().int().nullable(),
-      master_versions: z.record(z.string(), masterVersion).default({}),
-    }),
-  ),
-});
-
 /** One worker run. Shared by /status.last_run and /runs; everything beyond id/start/status is optional. */
 export const runSchema = z.object({
   id: z.number().int(),
@@ -245,6 +213,27 @@ export const statusSchema = z.object({
   version: z.string().optional(),
 });
 
+/**
+ * Public status page JSON of Better Stack (index.json). Only the monitor names, their
+ * availability (0..1) and the first monitored day are read.
+ */
+export const statusPageSchema = z.object({
+  included: z.array(
+    z.object({
+      type: z.string(),
+      attributes: z
+        .object({
+          public_name: z.string().optional(),
+          position: z.number().optional(),
+          availability: z.number().min(0).max(1).optional(),
+          status_history: z
+            .array(z.object({ day: isoDate, status: z.string() }))
+            .optional(),
+        }),
+    }),
+  ),
+});
+
 export type YieldData = z.infer<typeof yieldSchema>;
 export type GapFillData = z.infer<typeof gapFill>;
 export type MonthlyData = z.infer<typeof monthlySchema>;
@@ -252,9 +241,7 @@ export type WindRoseData = z.infer<typeof windRoseSchema>;
 export type PowerCurveData = z.infer<typeof powerCurveSchema>;
 export type QualityData = z.infer<typeof qualitySchema>;
 export type QualityDay = QualityData["days"][number];
-export type HistoryData = z.infer<typeof historySchema>;
-export type ChangelogData = z.infer<typeof changelogSchema>;
-export type ChangelogEntry = ChangelogData["entries"][number];
 export type Run = z.infer<typeof runSchema>;
 export type RunsData = z.infer<typeof runsSchema>;
 export type StatusData = z.infer<typeof statusSchema>;
+export type StatusPageData = z.infer<typeof statusPageSchema>;
