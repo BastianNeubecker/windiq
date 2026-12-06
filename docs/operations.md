@@ -147,7 +147,11 @@ carries `Retry-After`. `/healthz`, `/readyz` and clients from loopback/private n
 `web` container, healthchecks) are never limited. The limiter is in-process (one uvicorn
 process), keyed on the client IP that Caddy forwards, and tracks at most 20 000 buckets. If
 many 429s show up in Caddy's log for legitimate traffic, raise `RATE_LIMIT_*` (below).
-Beyond 64 concurrent connections uvicorn itself answers 503 (`--limit-concurrency`).
+Beyond 256 concurrent connections uvicorn itself answers 503 (`--limit-concurrency`), and that
+includes `/healthz` and `/readyz`. The limit sits far above normal load (the DB pool caps real work
+at 10 queries anyway) and only serves as a memory backstop. The container healthcheck needs three
+failures 15 s apart before it marks the API unhealthy, and Docker does not restart unhealthy
+containers, so a short spike shows up as a readiness alert at most, not as a restart.
 
 **Run status `partial`**: the sync committed, but some input was rejected. `rows_rejected`
 counts measurement rows the source models refused (unparseable or out-of-range timestamp,
