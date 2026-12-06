@@ -87,8 +87,8 @@ Aktuell: 101 Stunden interpoliert (+93,8 MWh), 72 Stunden mit Monatsmittel gefü
 
 ### Warum
 
-Herr Herlitz hat geschrieben, dass der Mast realistische Ausfälle hat und der Jahresertrag so
-genau wie möglich bestimmt werden soll. Ich habe drei Varianten verglichen:
+Laut Aufgabenstellung hat der Mast realistische Ausfälle, und der Jahresertrag soll so
+genau wie möglich bestimmt werden. Ich habe drei Varianten verglichen:
 
 | Variante | Annahme für Lückenstunden | Problem |
 |---|---|---|

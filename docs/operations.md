@@ -1,7 +1,7 @@
 # Operations and monitoring
 
 Production is watched from outside by [Better Stack](https://betterstack.com) (free plan).
-There are three checks plus error tracking. Each one answers a different question:
+There are four checks plus error tracking. Each one answers a different question:
 
 | Check | Better Stack resource | Question it answers |
 |---|---|---|
@@ -87,7 +87,7 @@ keep-alive connection and harmless).
 
 ## Where alerts go
 
-All three checks send **e-mail** to the on-call person of the Better Stack team (the account
+All four checks send **e-mail** to the on-call person of the Better Stack team (the account
 owner). No SMS, calls or push: this is a case-study service without a 24/7 rota. Incidents also
 show up on the public status page automatically.
 
