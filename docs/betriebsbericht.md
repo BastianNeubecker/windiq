@@ -17,7 +17,7 @@ nachvollziehbar.
 | Fehlgeschlagene Läufe seit dem Ausfall am 06.12. | keine |
 | Verfügbarkeit laut Statusseite | API 100 %, Webseite 100 % (überwacht seit 04.12.), Datenabruf 94,4 %, Datenaktualität 92,0 % |
 | Datenlücken im Fenster | 72 Stunden fehlen, 100 verworfen, 20 doppelte Zeitstempel, 1637 nachträglich korrigiert |
-| Deploys | 15 erfolgreiche Produktions-Deploys; das letzte am 07.12. mit Release `d04088f` |
+| Deploys | 16 erfolgreiche Produktions-Deploys über die Pipeline; das letzte vor der Rollback-Probe am 07.12. mit Release `0b24f91` |
 | Rollbacks | im Betrieb keiner ausgelöst; am 07.12. einmal gezielt getestet (siehe unten) |
 
 **Vorfall 06.12.2026, etwa 02:50 bis 08:20 UTC: Quelle nicht erreichbar.** Der Token-Endpunkt
