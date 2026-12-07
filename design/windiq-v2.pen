@@ -262,7 +262,8 @@
               "fill": "$blue",
               "content": "→",
               "fontFamily": "$f-body",
-              "fontSize": 20
+              "fontSize": 20,
+              "fontWeight": "normal"
             }
           ]
         }
@@ -960,7 +961,8 @@
                               "fill": "$muted",
                               "content": "+154",
                               "fontFamily": "$f-mono",
-                              "fontSize": 13
+                              "fontSize": 13,
+                              "fontWeight": "normal"
                             }
                           ]
                         },
@@ -1059,7 +1061,8 @@
                               "fill": "$muted",
                               "content": "−255",
                               "fontFamily": "$f-mono",
-                              "fontSize": 13
+                              "fontSize": 13,
+                              "fontWeight": "normal"
                             }
                           ]
                         },
@@ -1109,7 +1112,8 @@
                               "fill": "$muted",
                               "content": "−165",
                               "fontFamily": "$f-mono",
-                              "fontSize": 13
+                              "fontSize": 13,
+                              "fontWeight": "normal"
                             }
                           ]
                         },
@@ -1159,7 +1163,8 @@
                               "fill": "$muted",
                               "content": "−403",
                               "fontFamily": "$f-mono",
-                              "fontSize": 13
+                              "fontSize": 13,
+                              "fontWeight": "normal"
                             }
                           ]
                         },
@@ -1258,7 +1263,8 @@
                               "fill": "$muted",
                               "content": "−982",
                               "fontFamily": "$f-mono",
-                              "fontSize": 13
+                              "fontSize": 13,
+                              "fontWeight": "normal"
                             }
                           ]
                         },
@@ -1369,7 +1375,8 @@
                       "lineHeight": 1.4,
                       "textAlign": "center",
                       "fontFamily": "$f-body",
-                      "fontSize": 13
+                      "fontSize": 13,
+                      "fontWeight": "normal"
                     },
                     {
                       "type": "text",
@@ -1396,7 +1403,8 @@
                       "lineHeight": 1.4,
                       "textAlign": "center",
                       "fontFamily": "$f-body",
-                      "fontSize": 13
+                      "fontSize": 13,
+                      "fontWeight": "normal"
                     },
                     {
                       "type": "text",
@@ -1409,7 +1417,8 @@
                       "lineHeight": 1.4,
                       "textAlign": "center",
                       "fontFamily": "$f-body",
-                      "fontSize": 13
+                      "fontSize": 13,
+                      "fontWeight": "normal"
                     },
                     {
                       "type": "text",
@@ -1422,7 +1431,8 @@
                       "lineHeight": 1.4,
                       "textAlign": "center",
                       "fontFamily": "$f-body",
-                      "fontSize": 13
+                      "fontSize": 13,
+                      "fontWeight": "normal"
                     },
                     {
                       "type": "text",
@@ -1449,7 +1459,8 @@
                       "lineHeight": 1.4,
                       "textAlign": "center",
                       "fontFamily": "$f-body",
-                      "fontSize": 13
+                      "fontSize": 13,
+                      "fontWeight": "normal"
                     },
                     {
                       "type": "text",
@@ -1484,7 +1495,7 @@
                       "id": "IW0T9",
                       "name": "NoteText",
                       "fill": "$subtle",
-                      "content": "Alle Balken ab null.  Verluste multiplikativ: 8.485 × 0,97 × 0,98 × 0,95 = 7.662.  P90 = P50 × (1 − 1,2816 × 10 %).",
+                      "content": "Alle Balken ab null.  Verluste multiplikativ: 8.485 × 0,97 × 0,98 × 0,95 = 7.662.  P90 = P50 × (1 − 1,282 × 10 %).",
                       "fontFamily": "$f-mono",
                       "fontSize": 12,
                       "fontWeight": "normal",
@@ -6657,7 +6668,8 @@
                           "content": "8.331",
                           "textAlign": "right",
                           "fontFamily": "$f-mono",
-                          "fontSize": 15
+                          "fontSize": 15,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -6669,7 +6681,8 @@
                           "content": "7.524",
                           "textAlign": "right",
                           "fontFamily": "$f-mono",
-                          "fontSize": 15
+                          "fontSize": 15,
+                          "fontWeight": "normal"
                         }
                       ]
                     },
@@ -6734,7 +6747,8 @@
                           "content": "8.500",
                           "textAlign": "right",
                           "fontFamily": "$f-mono",
-                          "fontSize": 15
+                          "fontSize": 15,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -6746,7 +6760,8 @@
                           "content": "7.676",
                           "textAlign": "right",
                           "fontFamily": "$f-mono",
-                          "fontSize": 15
+                          "fontSize": 15,
+                          "fontWeight": "normal"
                         }
                       ]
                     },
@@ -8995,7 +9010,8 @@
                           "fill": "$muted",
                           "content": "Lückenfüllung",
                           "fontFamily": "$f-body",
-                          "fontSize": 13
+                          "fontSize": 13,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -9004,7 +9020,8 @@
                           "fill": "$muted",
                           "content": "+154",
                           "fontFamily": "$f-mono",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         }
                       ]
                     },
@@ -9133,7 +9150,8 @@
                           "fill": "$muted",
                           "content": "Verfügbarkeit −3 %",
                           "fontFamily": "$f-body",
-                          "fontSize": 13
+                          "fontSize": 13,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -9142,7 +9160,8 @@
                           "fill": "$muted",
                           "content": "−255",
                           "fontFamily": "$f-mono",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         }
                       ]
                     },
@@ -9205,7 +9224,8 @@
                           "fill": "$muted",
                           "content": "Elektrisch −2 %",
                           "fontFamily": "$f-body",
-                          "fontSize": 13
+                          "fontSize": 13,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -9214,7 +9234,8 @@
                           "fill": "$muted",
                           "content": "−165",
                           "fontFamily": "$f-mono",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         }
                       ]
                     },
@@ -9277,7 +9298,8 @@
                           "fill": "$muted",
                           "content": "Abschattung −5 %",
                           "fontFamily": "$f-body",
-                          "fontSize": 13
+                          "fontSize": 13,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -9286,7 +9308,8 @@
                           "fill": "$muted",
                           "content": "−403",
                           "fontFamily": "$f-mono",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         }
                       ]
                     },
@@ -9415,7 +9438,8 @@
                           "fill": "$muted",
                           "content": "Unsicherheit 10 %",
                           "fontFamily": "$f-body",
-                          "fontSize": 13
+                          "fontSize": 13,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -9424,7 +9448,8 @@
                           "fill": "$muted",
                           "content": "−982",
                           "fontFamily": "$f-mono",
-                          "fontSize": 12
+                          "fontSize": 12,
+                          "fontWeight": "normal"
                         }
                       ]
                     },
@@ -14413,7 +14438,7 @@
                           "fill": "$navy",
                           "textGrowth": "fixed-width",
                           "width": "fill_container",
-                          "content": "P50 × (1 − 1,2816 × 0,10)\n= 0,872 × P50",
+                          "content": "P50 × (1 − 1,282 × 0,10)\n= 0,872 × P50",
                           "lineHeight": 1.5,
                           "fontFamily": "$f-mono",
                           "fontSize": 15,
@@ -15032,7 +15057,8 @@
                       "content": "4 h",
                       "textAlign": "right",
                       "fontFamily": "$f-mono",
-                      "fontSize": 12
+                      "fontSize": 12,
+                      "fontWeight": "normal"
                     }
                   ]
                 },
@@ -15093,7 +15119,8 @@
                       "content": "6 h",
                       "textAlign": "right",
                       "fontFamily": "$f-mono",
-                      "fontSize": 12
+                      "fontSize": 12,
+                      "fontWeight": "normal"
                     }
                   ]
                 },
@@ -15154,7 +15181,8 @@
                       "content": "12 h",
                       "textAlign": "right",
                       "fontFamily": "$f-mono",
-                      "fontSize": 12
+                      "fontSize": 12,
+                      "fontWeight": "normal"
                     }
                   ]
                 },
@@ -15215,7 +15243,8 @@
                       "content": "11 h",
                       "textAlign": "right",
                       "fontFamily": "$f-mono",
-                      "fontSize": 12
+                      "fontSize": 12,
+                      "fontWeight": "normal"
                     }
                   ]
                 },
@@ -15338,7 +15367,8 @@
                       "content": "5 h",
                       "textAlign": "right",
                       "fontFamily": "$f-mono",
-                      "fontSize": 12
+                      "fontSize": 12,
+                      "fontWeight": "normal"
                     }
                   ]
                 },
@@ -15399,7 +15429,8 @@
                       "content": "11 h",
                       "textAlign": "right",
                       "fontFamily": "$f-mono",
-                      "fontSize": 12
+                      "fontSize": 12,
+                      "fontWeight": "normal"
                     }
                   ]
                 },
@@ -15460,7 +15491,8 @@
                       "content": "7 h",
                       "textAlign": "right",
                       "fontFamily": "$f-mono",
-                      "fontSize": 12
+                      "fontSize": 12,
+                      "fontWeight": "normal"
                     }
                   ]
                 },
@@ -15521,7 +15553,8 @@
                       "content": "5 h",
                       "textAlign": "right",
                       "fontFamily": "$f-mono",
-                      "fontSize": 12
+                      "fontSize": 12,
+                      "fontWeight": "normal"
                     }
                   ]
                 },
@@ -15582,7 +15615,8 @@
                       "content": "10 h",
                       "textAlign": "right",
                       "fontFamily": "$f-mono",
-                      "fontSize": 12
+                      "fontSize": 12,
+                      "fontWeight": "normal"
                     }
                   ]
                 },
@@ -15643,7 +15677,8 @@
                       "content": "9 h",
                       "textAlign": "right",
                       "fontFamily": "$f-mono",
-                      "fontSize": 12
+                      "fontSize": 12,
+                      "fontWeight": "normal"
                     }
                   ]
                 },
@@ -15704,7 +15739,8 @@
                       "content": "8 h",
                       "textAlign": "right",
                       "fontFamily": "$f-mono",
-                      "fontSize": 12
+                      "fontSize": 12,
+                      "fontWeight": "normal"
                     }
                   ]
                 },
@@ -15765,7 +15801,8 @@
                       "content": "2 h",
                       "textAlign": "right",
                       "fontFamily": "$f-mono",
-                      "fontSize": 12
+                      "fontSize": 12,
+                      "fontWeight": "normal"
                     }
                   ]
                 }
@@ -16054,7 +16091,8 @@
                               "fill": "$navy",
                               "content": "8.331",
                               "fontFamily": "$f-mono",
-                              "fontSize": 14
+                              "fontSize": 14,
+                              "fontWeight": "normal"
                             }
                           ]
                         },
@@ -16083,7 +16121,8 @@
                               "fill": "$navy",
                               "content": "7.524",
                               "fontFamily": "$f-mono",
-                              "fontSize": 14
+                              "fontSize": 14,
+                              "fontWeight": "normal"
                             }
                           ]
                         }
@@ -16163,7 +16202,8 @@
                               "fill": "$navy",
                               "content": "8.500",
                               "fontFamily": "$f-mono",
-                              "fontSize": 14
+                              "fontSize": 14,
+                              "fontWeight": "normal"
                             }
                           ]
                         },
@@ -16192,7 +16232,8 @@
                               "fill": "$navy",
                               "content": "7.676",
                               "fontFamily": "$f-mono",
-                              "fontSize": 14
+                              "fontSize": 14,
+                              "fontWeight": "normal"
                             }
                           ]
                         }
@@ -18724,7 +18765,8 @@
                           "fill": "$muted",
                           "content": "übrige 6",
                           "fontFamily": "$f-body",
-                          "fontSize": 13
+                          "fontSize": 13,
+                          "fontWeight": "normal"
                         }
                       ]
                     },
@@ -18975,7 +19017,7 @@
                       "fill": "$navy",
                       "textGrowth": "fixed-width",
                       "width": "fill_container",
-                      "content": "P50 × (1 − 1,2816 × 0,10)",
+                      "content": "P50 × (1 − 1,282 × 0,10)",
                       "lineHeight": 1.5,
                       "fontFamily": "$f-mono",
                       "fontSize": 14,
@@ -19730,7 +19772,8 @@
                           "fill": "$muted",
                           "content": "unverändert",
                           "fontFamily": "$f-body",
-                          "fontSize": 13
+                          "fontSize": 13,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -19808,7 +19851,8 @@
                           "fill": "$muted",
                           "content": "unverändert",
                           "fontFamily": "$f-body",
-                          "fontSize": 13
+                          "fontSize": 13,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -19965,7 +20009,8 @@
                           "fill": "$muted",
                           "content": "unverändert",
                           "fontFamily": "$f-body",
-                          "fontSize": 13
+                          "fontSize": 13,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -20043,7 +20088,8 @@
                           "fill": "$muted",
                           "content": "unverändert",
                           "fontFamily": "$f-body",
-                          "fontSize": 13
+                          "fontSize": 13,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
@@ -20121,7 +20167,8 @@
                           "fill": "$muted",
                           "content": "unverändert",
                           "fontFamily": "$f-body",
-                          "fontSize": 13
+                          "fontSize": 13,
+                          "fontWeight": "normal"
                         },
                         {
                           "type": "text",
