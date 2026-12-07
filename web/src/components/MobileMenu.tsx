@@ -62,7 +62,6 @@ export function MobileMenu({ active, state, menu }: { active: NavKey; state: Pag
         <div className={s.top}>
           <div className={s.brand}>
             <span className={s.wordmark}>{de.header.brand}</span>
-            <span className={s.caseLabel}>{de.header.caseLabel}</span>
           </div>
           <button type="button" className={s.close} aria-label={de.header.menuClose} onClick={() => setOpen(false)}>
             <IconClose />

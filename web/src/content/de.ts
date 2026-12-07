@@ -12,7 +12,6 @@ export const de = {
   },
   header: {
     brand: "WindIQ Live-Ertrag",
-    caseLabel: "Bewerbungs-Case · Bastian Neubecker",
     navLabel: "Hauptnavigation",
     menuOpen: "Menü öffnen",
     menuClose: "Menü schließen",

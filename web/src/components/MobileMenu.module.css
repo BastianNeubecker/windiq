@@ -67,12 +67,6 @@
   font-size: 17px;
   line-height: 22px;
 }
-.caseLabel {
-  font-family: var(--font-mono-stack);
-  font-size: 10px;
-  letter-spacing: 0.1px;
-  color: var(--subtle);
-}
 
 .sheet {
   flex: 1;
