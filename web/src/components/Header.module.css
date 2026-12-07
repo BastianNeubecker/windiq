@@ -23,18 +23,6 @@
   text-decoration: none;
   white-space: nowrap;
 }
-.sep {
-  width: 1px;
-  height: 20px;
-  background: var(--border);
-}
-.caseLabel {
-  font-family: var(--font-mono-stack);
-  font-size: 12px;
-  letter-spacing: 0.2px;
-  color: var(--subtle);
-  white-space: nowrap;
-}
 .right {
   display: flex;
   align-items: center;
@@ -87,20 +75,8 @@
   .header {
     height: 64px;
   }
-  .brand {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 2px;
-  }
   .wordmark {
     font-size: 17px;
     line-height: 22px;
-  }
-  .sep {
-    display: none;
-  }
-  .caseLabel {
-    font-size: 10px;
-    letter-spacing: 0.1px;
   }
 }

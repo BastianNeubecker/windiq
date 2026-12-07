@@ -13,8 +13,6 @@ export function Header({ active, state, menu }: { active: NavKey; state: PageSta
         <Link href="/" className={s.wordmark}>
           {de.header.brand}
         </Link>
-        <span className={s.sep} aria-hidden="true" />
-        <span className={s.caseLabel}>{de.header.caseLabel}</span>
       </div>
       <div className={s.right}>
         <nav aria-label={de.header.navLabel} className={s.nav}>
