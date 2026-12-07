@@ -24,18 +24,32 @@ nachvollziehbar.
 der WindIQ-API war nicht erreichbar (`ConnectError`, einmal HTTP 503). Jeder Zyklus hat sechs
 Versuche mit Backoff gemacht, ist dann als `failed` protokolliert worden und hat den Heartbeat
 mit `/fail` gemeldet. Better Stack hat alarmiert, die Statusseite zeigte den Ausfall für
-Datenabruf (5 h 16 min) und Datenaktualität (5 h 39 min). API und Webseite liefen durchgehend
+Datenabruf (03:08 bis 08:25 UTC, 5 h 16 min) und Datenaktualität (03:15 bis 08:31 UTC,
+5 h 15 min). Die Datenaktualität schlägt erst an, wenn die neueste Messstunde älter als zwei
+Stunden ist, deshalb beginnt dieser Alarm etwas später. Eine frühere Fassung dieses Berichts
+nannte 5 h 39 min; das war die Tagessumme der Statusseite, in der auch der kurze Alarm um 13:06
+UTC steckt. API und Webseite liefen durchgehend
 weiter und zeigten Rechnung 63 von 02:08 UTC, als veraltet markiert. Der erste Lauf nach der
 Rückkehr der Quelle um 08:25 UTC hat die sechs fehlenden Stunden nachgeladen und neu
 gerechnet. Ein Eingriff war nicht nötig. Der Beginn ist aus der Zahl der Fehlläufe
 zurückgerechnet, weil `/runs` nur die letzten 100 Läufe zeigt.
 
-**Kürzere Ausschläge der Datenaktualität** am 04.12. (39 min), 05.12. (9 min) und 06.12.
-nachmittags (etwa 66 min). Die Ursache ist aus den API-Daten nicht eindeutig belegbar. Zeitlich
-passen sie zu Phasen, in denen die Quelle über zwei Stunden keine neue Messstunde lieferte
-(Änderungsprotokoll: keine neue Rechnung am 04.12. von 09:14 bis 11:29 UTC, am 05.12. von 09:04
-bis 11:00 UTC und am 06.12. von 14:00 bis 16:06 UTC). Der Datenabruf selbst lief in diesen
-Phasen ohne Fehler.
+**Kurze Alarme der Datenaktualität.** Die Statusprüfung meldet `degraded`, sobald die neueste
+Messstunde älter als zwei Stunden ist. Die Quelle liefert ihre Stunden nicht immer pünktlich.
+Fünfmal wurde die neueste Messstunde dadurch älter als zwei Stunden, und Better Stack hat
+jeweils kurz alarmiert:
+
+| Alarm (UTC) | Rechnung vor und nach der Lücke laut Änderungsprotokoll |
+|---|---|
+| 04.12. 05:05 bis 05:12 (7 min) | 03:08 → 05:08 |
+| 04.12. 11:05 bis 11:33 (28 min) | 09:14 → 11:29 |
+| 05.12. 21:06 bis 21:13 (7 min) | 19:12 → 21:07 |
+| 06.12. 13:06 bis 13:25 (19 min) | 11:10 → 13:20 |
+| 06.12. 15:06 bis 16:10 (64 min) | 14:00 → 16:06 |
+
+Der Datenabruf lief in allen fünf Fällen ohne Fehler, und jeder Alarm endete ohne Eingriff mit
+der nächsten gelieferten Stunde. Die Prüfung macht also, was sie soll: Sie zeigt, wenn die
+Zahlen nicht mehr frisch sind, egal ob die Ursache bei uns oder bei der Quelle liegt.
 
 **Rollback-Probe 07.12.2026, 12:20 bis 12:23 UTC.** Ich habe ein absichtlich defektes
 Release (`rollback-drill`, gleicher Stand wie `0b24f91`, aber der Worker startet seine Schleife
