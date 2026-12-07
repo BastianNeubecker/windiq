@@ -24,7 +24,11 @@ nachvollziehbar.
 der WindIQ-API war nicht erreichbar (`ConnectError`, einmal HTTP 503). Jeder Zyklus hat sechs
 Versuche mit Backoff gemacht, ist dann als `failed` protokolliert worden und hat den Heartbeat
 mit `/fail` gemeldet. Better Stack hat alarmiert, die Statusseite zeigte den Ausfall für
-Datenabruf (03:08 bis 08:25 UTC) und Datenaktualität (03:15 bis 08:31 UTC). API und Webseite liefen durchgehend
+Datenabruf (03:08 bis 08:25 UTC, 5 h 16 min) und Datenaktualität (03:15 bis 08:31 UTC,
+5 h 15 min). Die Datenaktualität schlägt erst an, wenn die neueste Messstunde älter als zwei
+Stunden ist, deshalb beginnt dieser Alarm etwas später. Eine frühere Fassung dieses Berichts
+nannte 5 h 39 min; das war die Tagessumme der Statusseite, in der auch der kurze Alarm um 13:06
+UTC steckt. API und Webseite liefen durchgehend
 weiter und zeigten Rechnung 63 von 02:08 UTC, als veraltet markiert. Der erste Lauf nach der
 Rückkehr der Quelle um 08:25 UTC hat die sechs fehlenden Stunden nachgeladen und neu
 gerechnet. Ein Eingriff war nicht nötig. Der Beginn ist aus der Zahl der Fehlläufe
@@ -37,11 +41,11 @@ jeweils kurz alarmiert:
 
 | Alarm (UTC) | Rechnung vor und nach der Lücke laut Änderungsprotokoll |
 |---|---|
-| 04.12. 05:05 bis 05:12 | 03:08 → 05:08 |
-| 04.12. 11:05 bis 11:33 | 09:14 → 11:29 |
-| 05.12. 21:06 bis 21:13 | 19:12 → 21:07 |
-| 06.12. 13:06 bis 13:25 | 11:10 → 13:20 |
-| 06.12. 15:06 bis 16:10 | 14:00 → 16:06 |
+| 04.12. 05:05 bis 05:12 (7 min) | 03:08 → 05:08 |
+| 04.12. 11:05 bis 11:33 (28 min) | 09:14 → 11:29 |
+| 05.12. 21:06 bis 21:13 (7 min) | 19:12 → 21:07 |
+| 06.12. 13:06 bis 13:25 (19 min) | 11:10 → 13:20 |
+| 06.12. 15:06 bis 16:10 (64 min) | 14:00 → 16:06 |
 
 Der Datenabruf lief in allen fünf Fällen ohne Fehler, und jeder Alarm endete ohne Eingriff mit
 der nächsten gelieferten Stunde. Die Prüfung macht also, was sie soll: Sie zeigt, wenn die
