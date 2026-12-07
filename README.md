@@ -258,7 +258,7 @@ Schwellwerte, Begründungen und Runbook: [docs/operations.md](docs/operations.md
 
 ## Betrieb in der Live-Woche
 
-Live seit 03.12.2026. Bis zum Stand 07.12.2026, 12:05 UTC: etwa 1140 Worker-Zyklen und
+Live seit 03.12.2026. Bis zum Stand 07.12.2026, 12:20 UTC: etwa 1140 Worker-Zyklen und
 92 Rechnungen, 16 Deploys ohne Rollback. Verfügbarkeit laut
 [Statusseite](https://windiq-status.betteruptime.com): API und Webseite 100 %, Datenabruf
 94,4 %. Seit dem Ausfall am 06.12. ist kein Lauf mehr fehlgeschlagen.

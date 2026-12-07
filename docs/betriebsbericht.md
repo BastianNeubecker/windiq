@@ -1,6 +1,6 @@
 # Betriebsbericht der Live-Woche
 
-**Stand: 07.12.2026, 12:05 UTC.** Live seit dem ersten Deploy am 03.12.2026; erste Rechnung
+**Stand: 07.12.2026, 12:20 UTC.** Live seit dem ersten Deploy am 03.12.2026; erste Rechnung
 um 13:30 UTC. Laufzeit bis zum Stand: 4 Tage.
 
 Quellen: `/api/v1/status` und `/api/v1/runs` (Zähler der letzten 24 h und die letzten
