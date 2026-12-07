@@ -1,6 +1,6 @@
 # Betriebsbericht der Live-Woche
 
-**Stand: 07.12.2026, 12:05 UTC.** Live seit dem ersten Deploy am 03.12.2026; erste Rechnung
+**Stand: 07.12.2026, 12:20 UTC.** Live seit dem ersten Deploy am 03.12.2026; erste Rechnung
 um 13:30 UTC. Laufzeit bis zum Stand: 4 Tage.
 
 Quellen: `/api/v1/status` und `/api/v1/runs` (Zähler der letzten 24 h und die letzten
@@ -17,8 +17,8 @@ nachvollziehbar.
 | Fehlgeschlagene Läufe seit dem Ausfall am 06.12. | keine |
 | Verfügbarkeit laut Statusseite | API 100 %, Webseite 100 % (überwacht seit 04.12.), Datenabruf 94,4 %, Datenaktualität 92,0 % |
 | Datenlücken im Fenster | 72 Stunden fehlen, 100 verworfen, 20 doppelte Zeitstempel, 1637 nachträglich korrigiert |
-| Deploys | 15 erfolgreiche Produktions-Deploys; das letzte am 07.12. mit Release `d04088f` |
-| Rollbacks | keiner ausgelöst |
+| Deploys | 16 erfolgreiche Produktions-Deploys über die Pipeline; das letzte vor der Rollback-Probe am 07.12. mit Release `0b24f91` |
+| Rollbacks | im Betrieb keiner ausgelöst; am 07.12. einmal gezielt getestet (siehe unten) |
 
 **Vorfall 06.12.2026, etwa 02:50 bis 08:20 UTC: Quelle nicht erreichbar.** Der Token-Endpunkt
 der WindIQ-API war nicht erreichbar (`ConnectError`, einmal HTTP 503). Jeder Zyklus hat sechs
@@ -36,6 +36,14 @@ passen sie zu Phasen, in denen die Quelle über zwei Stunden keine neue Messstun
 (Änderungsprotokoll: keine neue Rechnung am 04.12. von 09:14 bis 11:29 UTC, am 05.12. von 09:04
 bis 11:00 UTC und am 06.12. von 14:00 bis 16:06 UTC). Der Datenabruf selbst lief in diesen
 Phasen ohne Fehler.
+
+**Rollback-Probe 07.12.2026, 12:20 bis 12:23 UTC.** Ich habe ein absichtlich defektes
+Release (`rollback-drill`, gleicher Stand wie `0b24f91`, aber der Worker startet seine Schleife
+nicht) mit demselben `deploy.sh` ausgeliefert, das auch die Pipeline aufruft. Der Worker wurde
+nicht gesund, das Skript hat nach 90 s abgebrochen, das vorherige Release `0b24f91` neu
+gestartet, dieselben Prüfungen durchlaufen und mit Fehlercode beendet. Danach liefen API,
+Worker und Webseite wieder gesund auf `0b24f91`. Dauer insgesamt gut drei Minuten; die
+Statusseite hat dabei keine Ausfallzeit registriert.
 
 **Stammdatenänderung 06.12.2026, 10:00 UTC**: siehe [README, Ergebnis und Methode](../README.md#ergebnis-und-methode). Die Quelle hat die
 Abschattung geändert, die Rechnung hat das ohne Eingriff übernommen.

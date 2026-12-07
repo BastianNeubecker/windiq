@@ -258,10 +258,12 @@ Schwellwerte, Begründungen und Runbook: [docs/operations.md](docs/operations.md
 
 ## Betrieb in der Live-Woche
 
-Live seit 03.12.2026. Bis zum Stand 07.12.2026, 12:05 UTC: etwa 1140 Worker-Zyklen und
-92 Rechnungen, 15 Deploys ohne Rollback. Verfügbarkeit laut
+Live seit 03.12.2026. Bis zum Stand 07.12.2026, 12:20 UTC: etwa 1140 Worker-Zyklen und
+92 Rechnungen, 16 Deploys über die Pipeline, keiner davon musste zurückgerollt werden. Verfügbarkeit laut
 [Statusseite](https://windiq-status.betteruptime.com): API und Webseite 100 %, Datenabruf
 94,4 %. Seit dem Ausfall am 06.12. ist kein Lauf mehr fehlgeschlagen.
+Am 07.12. habe ich den automatischen Rollback einmal gezielt mit einem defekten Release
+getestet ([Rollback-Probe im Betriebsbericht](docs/betriebsbericht.md)).
 
 Der Abschlag beim Datenabruf kommt aus einem Ausfall der Quelle am 06.12. von etwa 02:50 bis
 08:20 UTC: Der Token-Endpunkt der WindIQ-API war nicht erreichbar. Better Stack hat alarmiert,
