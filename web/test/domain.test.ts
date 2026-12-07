@@ -39,10 +39,10 @@ describe("monthly mean", () => {
 describe("derivation", () => {
   const steps = buildWaterfall(fx.yield);
 
-  it("matches the documented P90 method: P90 = P50 · (1 − 1,2816 · U)", () => {
+  it("matches the documented P90 method: P90 = P50 · (1 − 1,282 · U)", () => {
     const { p50_mwh, p90_mwh } = fx.yield.headline;
     // Tolerance covers the backend rounding P50/P90 to whole MWh.
-    expect(Math.abs(1 - p90_mwh / p50_mwh - 1.2816 * fx.yield.uncertainty)).toBeLessThan(5e-4);
+    expect(Math.abs(1 - p90_mwh / p50_mwh - 1.282 * fx.yield.uncertainty)).toBeLessThan(5e-4);
   });
 
   it("goes from measured gross energy to P90 with API values only", () => {

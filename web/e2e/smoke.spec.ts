@@ -81,7 +81,7 @@ test("Wind & Methode shows profile, months, sectors and assumptions", async ({ p
   await expect(page.getByRole("figure").filter({ hasText: /Windprofil vom Messmast zur Nabe/ }).first()).toBeAttached();
   await expect(page.getByRole("table", { name: /Bruttoertrag je Monat/ })).toBeAttached();
   await expect(page.getByRole("table", { name: /Richtungssektoren/ }).first()).toBeVisible();
-  await expect(page.getByText(/P50 × \(1 − 1,2816 × 0,10\)/)).toBeVisible();
+  await expect(page.getByText(/P50 × \(1 − 1,282 × 0,10\)/)).toBeVisible();
 });
 
 test("Betrieb shows status strip, runs, availability and the last incident", async ({ page }) => {

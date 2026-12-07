@@ -102,7 +102,7 @@ export function assumptionItems(y: YieldData, pc: PowerCurveData | null) {
     uncertainty: tpl(de.wind.vUncertainty, { u: pct(y.uncertainty) }),
     uncertaintyShort: tpl(de.wind.vUncertaintyShort, { u: pct(y.uncertainty) }),
     p90: tpl(de.wind.vP90, { u }),
-    p90Factor: tpl(de.wind.vP90Factor, { f: fmtNumber(1 - 1.2816 * y.uncertainty, 3) }),
+    p90Factor: tpl(de.wind.vP90Factor, { f: fmtNumber(1 - 1.282 * y.uncertainty, 3) }),
     figures: tpl(de.wind.vFigures, {
       flh: fmtNumber(y.headline.full_load_hours),
       cf: fmtPercent(y.headline.capacity_factor),

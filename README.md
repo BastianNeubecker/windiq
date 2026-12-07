@@ -88,8 +88,10 @@ Aktuell: 101 Stunden interpoliert (+93,8 MWh), 72 Stunden mit Monatsmittel gefü
 
 ### Warum
 
-Laut Aufgabenstellung hat der Mast realistische Ausfälle, und der Jahresertrag soll so
-genau wie möglich bestimmt werden. Ich habe drei Varianten verglichen:
+Die Quelle liefert keine lückenlose Reihe: Stunden fehlen ganz, andere kommen als
+Fehlercode oder unplausibler Wert an, und einzelne Werte werden nachträglich korrigiert.
+Wie die Lückenstunden angesetzt werden, verschiebt den Jahresertrag deshalb messbar. Ich
+habe drei Varianten verglichen:
 
 | Variante | Annahme für Lückenstunden | Problem |
 |---|---|---|
