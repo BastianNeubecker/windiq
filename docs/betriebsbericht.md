@@ -42,8 +42,8 @@ Release (`rollback-drill`, gleicher Stand wie `0b24f91`, aber der Worker startet
 nicht) mit demselben `deploy.sh` ausgeliefert, das auch die Pipeline aufruft. Der Worker wurde
 nicht gesund, das Skript hat nach 90 s abgebrochen, das vorherige Release `0b24f91` neu
 gestartet, dieselben Prüfungen durchlaufen und mit Fehlercode beendet. Danach liefen API,
-Worker und Webseite wieder gesund auf `0b24f91`. Dauer insgesamt gut drei Minuten; API und
-Webseite waren dabei nur beim Neustart der Container kurz weg.
+Worker und Webseite wieder gesund auf `0b24f91`. Dauer insgesamt gut drei Minuten; die
+Statusseite hat dabei keine Ausfallzeit registriert.
 
 **Stammdatenänderung 06.12.2026, 10:00 UTC**: siehe [README, Ergebnis und Methode](../README.md#ergebnis-und-methode). Die Quelle hat die
 Abschattung geändert, die Rechnung hat das ohne Eingriff übernommen.
